@@ -101,7 +101,6 @@ function calculateMACD(values) {
 
   const fastEMA = emaSeries(values, 12);
   const slowEMA = emaSeries(values, 26);
-
   const macdValues = Array(values.length).fill(null);
 
   for (let i = 0; i < values.length; i++) {
@@ -128,17 +127,17 @@ function calculateMACD(values) {
     return value - signalMap[i];
   });
 
-  const validIndices = histogramValues
+  const indices = histogramValues
     .map((value, index) => value !== null ? index : -1)
     .filter(index => index !== -1);
 
-  if (validIndices.length < 3) {
+  if (indices.length < 3) {
     throw new Error("No hay suficientes valores MACD para evaluar el impulso.");
   }
 
-  const lastIndex = validIndices[validIndices.length - 1];
-  const previousIndex = validIndices[validIndices.length - 2];
-  const previous2Index = validIndices[validIndices.length - 3];
+  const lastIndex = indices[indices.length - 1];
+  const previousIndex = indices[indices.length - 2];
+  const previous2Index = indices[indices.length - 3];
 
   const macd = macdValues[lastIndex];
   const signal = signalMap[lastIndex];
@@ -217,7 +216,6 @@ function getTrend(candles) {
   const slowEMA = ema(closes, 21);
   const rsi = calculateRSI(closes);
   const macd = calculateMACD(closes);
-
   const last = candles[candles.length - 1];
 
   const bullish =
@@ -311,14 +309,12 @@ function candleAge(candle) {
   );
 }
 
-// Clasifica el contexto multitemporal antes de evaluar la entrada.
 function assessTimeframes(direction, a1, a5, a15) {
   const trend = direction === "CALL" ? "ALCISTA" : "BAJISTA";
   const opposite = direction === "CALL" ? "BAJISTA" : "ALCISTA";
 
   const fiveMatches = a5.trend === trend;
   const fifteenMatches = a15.trend === trend;
-
   const fiveOpposes = a5.trend === opposite;
   const fifteenOpposes = a15.trend === opposite;
 
@@ -345,17 +341,16 @@ function assessTimeframes(direction, a1, a5, a15) {
     state = "CONTRADICCION_PARCIAL";
     title = "EN OBSERVACIÓN";
     explanation =
-      "Las temporalidades superiores presentan direcciones diferentes. Se necesita mayor claridad antes de evaluar una entrada.";
+      "Las temporalidades superiores presentan direcciones diferentes.";
   } else if (higherAligned && shortTermOpposed) {
     state = "RETROCESO_CORTO_PLAZO";
     title = "POSIBLE RETROCESO";
     explanation =
-      "Las temporalidades superiores mantienen la dirección del escenario, pero el minuto muestra movimiento contrario. Se espera una posible recuperación, sin anticipar la entrada.";
+      "Las temporalidades superiores mantienen la dirección, pero el minuto muestra movimiento contrario.";
   } else if (higherAligned && shortTermAligned) {
     state = "ALINEACION_COMPLETA";
     title = "ALINEACIÓN MULTITEMPORAL";
-    explanation =
-      "Las tres temporalidades muestran la misma dirección.";
+    explanation = "Las tres temporalidades muestran la misma dirección.";
   } else if (higherAligned) {
     state = "ALINEACION_SUPERIOR";
     title = "ALINEACIÓN SUPERIOR";
@@ -376,6 +371,109 @@ function assessTimeframes(direction, a1, a5, a15) {
     state,
     title,
     explanation
+  };
+}
+
+// Evaluación independiente de agotamiento y recuperación.
+// Nunca autoriza una entrada por sí sola.
+function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
+  const bullish = direction === "CALL";
+  const last = a1.last;
+  const previous = a1.previousCandle;
+  const macd = a1.macd;
+
+  const rsiImproving = bullish
+    ? a1.rsi > previousRsi
+    : a1.rsi < previousRsi;
+
+  const rsiExtreme = bullish
+    ? a1.rsi <= 35
+    : a1.rsi >= 65;
+
+  const histogramImproving = bullish
+    ? macd.histogram > macd.previousHistogram
+    : macd.histogram < macd.previousHistogram;
+
+  const macdGapNow = Math.abs(macd.macd - macd.signal);
+  const macdGapBefore = Math.abs(
+    macd.previousMACD - macd.previousSignal
+  );
+
+  const macdApproachingCross =
+    macdGapNow < macdGapBefore;
+
+  const emaReclaimed = bullish
+    ? last.close > a1.ema9 && previous.close <= previousEMA9
+    : last.close < a1.ema9 && previous.close >= previousEMA9;
+
+  const reversalCandle = bullish
+    ? last.close > last.open && last.close > previous.close
+    : last.close < last.open && last.close < previous.close;
+
+  const checks = [
+    {
+      name: bullish ? "RSI recuperándose" : "RSI debilitándose",
+      ok: rsiImproving
+    },
+    {
+      name: bullish ? "Histograma MACD mejorando" : "Histograma MACD debilitándose",
+      ok: histogramImproving
+    },
+    {
+      name: "Líneas MACD acercándose a un posible cruce",
+      ok: macdApproachingCross
+    },
+    {
+      name: bullish ? "Precio recuperando EMA9" : "Precio perdiendo EMA9",
+      ok: emaReclaimed
+    },
+    {
+      name: bullish ? "Vela de reversión alcista" : "Vela de reversión bajista",
+      ok: reversalCandle
+    }
+  ];
+
+  const score = checks.filter(item => item.ok).length;
+
+  let state = "SIN_EVIDENCIA";
+  let title = "SIN EVIDENCIA DE RECUPERACIÓN";
+  let explanation = "Todavía no hay suficientes indicios de agotamiento del retroceso.";
+
+  if (score >= 4) {
+    state = "RECUPERACION_TECNICA";
+    title = "RECUPERACIÓN TÉCNICA EN DESARROLLO";
+    explanation =
+      "Varios indicadores muestran recuperación. Se necesita mantener la confirmación y validar los demás filtros.";
+  } else if (score === 3) {
+    state = "RECUPERACION_EN_DESARROLLO";
+    title = "RECUPERACIÓN EN DESARROLLO";
+    explanation =
+      "Hay señales iniciales de recuperación, pero todavía falta confirmación.";
+  } else if (score === 2) {
+    state = "AGOTAMIENTO_INICIAL";
+    title = "POSIBLE AGOTAMIENTO";
+    explanation =
+      "Algunos indicadores comienzan a perder fuerza. Aún no existe confirmación de reversión.";
+  }
+
+  return {
+    direction,
+    state,
+    title,
+    score,
+    total: checks.length,
+    checks,
+    rsi: round(a1.rsi, 4),
+    previousRsi: round(previousRsi, 4),
+    rsiExtreme,
+    macdMomentum: macd.momentum,
+    histogramImproving,
+    macdApproachingCross,
+    emaReclaimed,
+    reversalCandle,
+    explanation,
+    warning:
+      "Esta evaluación es informativa. No confirma una entrada ni sustituye los ocho criterios técnicos."
   };
 }
 
@@ -446,35 +544,23 @@ function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
   let stateTitle = "ESPERAR";
   let explanation = "No hay suficientes condiciones para validar el escenario.";
 
-  // La entrada solo se confirma cuando se cumplen los ocho criterios.
   if (confirmed === checks.length) {
     state = "CONFIRMADA";
     stateTitle = "ENTRADA CONFIRMADA";
     explanation = "Se cumplen todas las confirmaciones técnicas del escenario.";
-
-  // Las dos temporalidades superiores contradicen el escenario.
   } else if (context.higherOpposed) {
     state = "INVALIDADA";
     stateTitle = "ESCENARIO INVALIDADO";
     explanation = context.explanation;
-
-  // Una temporalidad superior contradice a la otra.
   } else if (context.partialContradiction) {
     state = "OBSERVACION";
     stateTitle = "EN OBSERVACIÓN";
     explanation = context.explanation;
-
-  // Las temporalidades superiores coinciden, pero 1m retrocede.
-  } else if (
-    context.higherAligned &&
-    context.shortTermOpposed
-  ) {
+  } else if (context.higherAligned && context.shortTermOpposed) {
     state = "FORMACION";
     stateTitle = "RETROCESO EN OBSERVACIÓN";
     explanation =
       "Las temporalidades superiores mantienen la dirección, pero el minuto presenta un movimiento contrario. Esperar confirmación de recuperación.";
-
-  // Alineación superior y fuerza inicial, pero aún faltan requisitos.
   } else if (
     context.higherAligned &&
     score1 >= 3 &&
@@ -483,7 +569,7 @@ function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
     state = "FORMACION";
     stateTitle = "SEÑAL EN FORMACIÓN";
     explanation =
-      "Las temporalidades superiores están alineadas. El escenario todavía necesita confirmaciones para autorizar una entrada.";
+      "Las temporalidades superiores están alineadas. El escenario todavía necesita confirmaciones.";
   }
 
   return {
@@ -566,9 +652,14 @@ export default async function handler(req, res) {
       throw new Error("No se pudo calcular un ATR válido.");
     }
 
+    const closes1 = candles1.map(c => c.close);
+    const previousRsi = calculateRSI(closes1.slice(0, -1));
+    const previousEMA9 = ema(closes1.slice(0, -1), 9);
+
     a1.atr = atr;
     a1.last = candles1[candles1.length - 1];
-    a1.previousClose = candles1[candles1.length - 2].close;
+    a1.previousCandle = candles1[candles1.length - 2];
+    a1.previousClose = a1.previousCandle.close;
 
     const ages = {
       "1m": candleAge(candles1[candles1.length - 1]),
@@ -606,6 +697,13 @@ export default async function handler(req, res) {
 
     const signal = selected ? selected.direction : "ESPERAR";
     const selectedSetup = selected || strongest;
+
+    const recoveryAssessment = evaluateRecovery(
+      selectedSetup.direction,
+      a1,
+      previousRsi,
+      previousEMA9
+    );
 
     const confidenceScore = Math.round(
       strongest.confirmed / strongest.total * 100
@@ -684,6 +782,8 @@ export default async function handler(req, res) {
           : selectedSetup.explanation
       },
 
+      recoveryAssessment,
+
       scores: {
         bullish: a1.bullish,
         bearish: a1.bearish,
@@ -692,8 +792,10 @@ export default async function handler(req, res) {
 
       indicators: {
         RSI: round(rsi, 4),
+        RSIprevious: round(previousRsi, 4),
         EMA9: round(a1.ema9, priceDecimals),
         EMA21: round(a1.ema21, priceDecimals),
+        EMA9previous: round(previousEMA9, priceDecimals),
         MACD: round(a1.macd.macd, priceDecimals),
         MACDSignal: round(a1.macd.signal, priceDecimals),
         MACDHistogram: round(a1.macd.histogram, priceDecimals),
