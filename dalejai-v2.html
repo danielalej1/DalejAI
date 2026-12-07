@@ -9,247 +9,123 @@
 
 <style>
 *{box-sizing:border-box}
-body{
-  margin:0;
-  padding:18px;
-  background:#071321;
-  color:#fff;
-  font-family:Arial,sans-serif;
-}
-header{
-  padding:12px 0 20px;
-}
-h1{
-  color:#35d6c5;
-  font-size:29px;
-  margin:0 0 5px;
-}
-.subtitle{
-  color:#8da9bd;
-  font-size:11px;
-  letter-spacing:2px;
-}
-.panel{
-  background:#102238;
-  border:1px solid #203d55;
-  border-radius:15px;
-  padding:16px;
-  margin-bottom:15px;
-}
-h2{
-  font-size:17px;
-  margin:0 0 14px;
-}
-label{
-  display:block;
-  color:#a9bfd0;
-  font-size:12px;
-  margin:13px 0 7px;
-}
-select,button{
-  width:100%;
-  padding:14px;
-  background:#172f47;
-  color:#fff;
-  border:1px solid #31536c;
-  border-radius:9px;
-  font-size:14px;
-}
-button{
-  background:#10a99c;
-  border:0;
-  color:#fff;
-  font-weight:bold;
-  margin-top:15px;
-}
-button:disabled{
-  opacity:.45;
-}
-.grid{
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:10px;
-}
-.status{
-  color:#35d6c5;
-  font-size:13px;
-}
-.muted{
-  color:#91a9bc;
-  font-size:12px;
-  line-height:1.5;
-}
-.price{
-  font-size:32px;
-  color:#35d6c5;
-  font-weight:bold;
-  margin:12px 0 5px;
-}
-.market{
-  padding:12px 0;
-  border-bottom:1px solid #294258;
-}
-.market:last-child{
-  border-bottom:0;
-}
-.market-name{
-  font-size:13px;
-  font-weight:bold;
-}
-.market-price{
-  color:#35d6c5;
-  font-size:14px;
-  margin-top:5px;
-}
-.market-info{
-  color:#91a9bc;
-  font-size:11px;
-  margin-top:4px;
-}
-canvas{
-  display:block;
-  width:100%;
-  height:210px;
-  background:#091a2b;
-  border-radius:10px;
-}
-.result{
-  font-size:29px;
-  font-weight:bold;
-  margin:12px 0;
-}
+body{margin:0;padding:18px;background:#071321;color:#fff;font-family:Arial,sans-serif}
+header{padding:12px 0 20px}
+h1{color:#35d6c5;font-size:29px;margin:0 0 5px}
+.subtitle{color:#8da9bd;font-size:11px;letter-spacing:2px}
+.panel{background:#102238;border:1px solid #203d55;border-radius:15px;padding:16px;margin-bottom:15px}
+h2{font-size:17px;margin:0 0 14px}
+label{display:block;color:#a9bfd0;font-size:12px;margin:13px 0 7px}
+select,button{width:100%;padding:14px;background:#172f47;color:#fff;border:1px solid #31536c;border-radius:9px;font-size:14px}
+button{background:#10a99c;border:0;color:#fff;font-weight:bold;margin-top:15px}
+button:disabled{opacity:.45}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.status{color:#35d6c5;font-size:13px}
+.muted{color:#91a9bc;font-size:12px;line-height:1.5}
+.market{padding:12px 0;border-bottom:1px solid #294258}
+.market:last-child{border-bottom:0}
+.market-name{font-size:13px;font-weight:bold}
+.market-price{color:#35d6c5;font-size:14px;margin-top:5px}
+.market-info{color:#91a9bc;font-size:11px;margin-top:4px}
+canvas{display:block;width:100%;height:210px;background:#091a2b;border-radius:10px}
+.result{font-size:29px;font-weight:bold;margin:12px 0}
 .call{color:#35d6c5}
 .put{color:#ff7585}
 .wait{color:#ffd166}
-.badge{
-  display:inline-block;
-  padding:6px 9px;
-  background:#18394b;
-  border-radius:20px;
-  color:#35d6c5;
-  font-size:10px;
-  margin-top:7px;
-}
-.footer{
-  font-size:10px;
-  color:#8299ad;
-  line-height:1.6;
-}
+.badge{display:inline-block;padding:6px 9px;background:#18394b;border-radius:20px;color:#35d6c5;font-size:10px;margin-top:7px}
+.footer{font-size:10px;color:#8299ad;line-height:1.6}
 </style>
 </head>
 
 <body>
 
 <header>
-  <h1>DalejAI</h1>
-  <div class="subtitle">INTELLIGENT MARKET ANALYZER</div>
+<h1>DalejAI</h1>
+<div class="subtitle">INTELLIGENT MARKET ANALYZER</div>
 </header>
 
 <div class="panel">
-  <div id="connection" class="status">
-    Conectando con Deriv...
-  </div>
-  <div id="feed" class="muted">
-    Preparando conexión de mercado.
-  </div>
+<div id="connection" class="status">Conectando con Deriv...</div>
+<div id="feed" class="muted">Preparando conexión de mercado.</div>
 </div>
 
 <div class="panel">
-  <h2>Configuración del análisis</h2>
+<h2>Configuración del análisis</h2>
 
-  <label>Modo de análisis</label>
-  <select id="mode">
-    <option value="auto">Automático - Buscar mejor oportunidad</option>
-    <option value="manual">Manual - Elegir mercado</option>
-  </select>
+<label>Modo de análisis</label>
+<select id="mode">
+<option value="auto">Automático - Buscar oportunidad</option>
+<option value="manual">Manual - Elegir mercado</option>
+</select>
 
-  <label>Seleccionar índice</label>
-  <select id="asset" disabled>
-    <option>Buscando mercados...</option>
-  </select>
+<label>Seleccionar índice</label>
+<select id="asset" disabled>
+<option>Buscando mercados...</option>
+</select>
 
-  <div class="grid">
-    <div>
-      <label>Temporalidad</label>
-      <select id="timeframe">
-        <option value="5">5 segundos</option>
-        <option value="15">15 segundos</option>
-        <option value="30" selected>30 segundos</option>
-        <option value="60">1 minuto</option>
-        <option value="120">2 minutos</option>
-        <option value="300">5 minutos</option>
-        <option value="900">15 minutos</option>
-        <option value="1800">30 minutos</option>
-        <option value="3600">1 hora</option>
-      </select>
-    </div>
+<div class="grid">
+<div>
+<label>Temporalidad</label>
+<select id="timeframe">
+<option value="5">5 segundos</option>
+<option value="15">15 segundos</option>
+<option value="30" selected>30 segundos</option>
+<option value="60">1 minuto</option>
+<option value="120">2 minutos</option>
+<option value="300">5 minutos</option>
+<option value="900">15 minutos</option>
+<option value="1800">30 minutos</option>
+<option value="3600">1 hora</option>
+</select>
+</div>
 
-    <div>
-      <label>Duración de operación</label>
-      <select id="duration">
-        <option value="30">30 segundos</option>
-        <option value="60" selected>1 minuto</option>
-        <option value="120">2 minutos</option>
-        <option value="180">3 minutos</option>
-        <option value="300">5 minutos</option>
-        <option value="600">10 minutos</option>
-        <option value="900">15 minutos</option>
-      </select>
-    </div>
-  </div>
+<div>
+<label>Duración de operación</label>
+<select id="duration">
+<option value="30">30 segundos</option>
+<option value="60" selected>1 minuto</option>
+<option value="120">2 minutos</option>
+<option value="180">3 minutos</option>
+<option value="300">5 minutos</option>
+<option value="600">10 minutos</option>
+<option value="900">15 minutos</option>
+</select>
+</div>
+</div>
 
-  <button id="analyze" disabled>
-    ANALIZAR MERCADOS
-  </button>
+<button id="analyze" disabled>ANALIZAR MERCADOS</button>
 </div>
 
 <div class="panel">
-  <h2>Índices disponibles</h2>
-  <div id="markets" class="muted">
-    Esperando cotizaciones...
-  </div>
+<h2>Índices disponibles</h2>
+<div id="markets" class="muted">Esperando cotizaciones...</div>
 </div>
 
 <div class="panel">
-  <h2 id="chartTitle">Gráfico del mercado</h2>
-  <canvas id="chart" width="800" height="300"></canvas>
-  <div id="chartInfo" class="muted">
-    Esperando datos para construir velas.
-  </div>
+<h2 id="chartTitle">Gráfico del mercado</h2>
+<canvas id="chart" width="800" height="300"></canvas>
+<div id="chartInfo" class="muted">Esperando datos para construir velas.</div>
 </div>
 
 <div class="panel">
-  <h2>Resultado del análisis</h2>
-
-  <div id="signal" class="result wait">
-    ESPERANDO DATOS
-  </div>
-
-  <div id="explanation" class="muted">
-    Recopilando información del mercado.
-  </div>
-
-  <div id="details" class="muted"></div>
-
-  <div class="badge" id="analysisStatus">
-    Análisis experimental
-  </div>
+<h2>Resultado del análisis</h2>
+<div id="signal" class="result wait">ESPERANDO DATOS</div>
+<div id="explanation" class="muted">Recopilando información del mercado.</div>
+<div id="details" class="muted"></div>
+<div class="badge" id="analysisStatus">Análisis experimental</div>
 </div>
 
 <div class="panel">
-  <h2>Información de DalejAI</h2>
-  <div class="footer">
-    DalejAI utiliza cotizaciones recibidas desde Deriv para construir
-    velas y calcular indicadores técnicos básicos.
+<h2>Información de DalejAI</h2>
+<div class="footer">
+DalejAI utiliza cotizaciones recibidas desde Deriv para construir velas y calcular indicadores técnicos básicos.
 
-    Las señales CALL, PUT y ESPERAR son experimentales.
-    No representan probabilidades de éxito verificadas.
+Las señales CALL, PUT y ESPERAR son experimentales. No representan probabilidades de éxito verificadas.
 
-    La duración elegida se muestra en el resultado, pero esta
-    versión todavía no valida la estrategia según el vencimiento.
+La duración elegida se muestra en el resultado, pero esta versión todavía no valida la estrategia según el vencimiento.
 
-    No realiza operaciones ni garantiza beneficios.
-  </div>
+No realiza operaciones ni garantiza beneficios.
+</div>
 </div>
 
 <script>
@@ -270,10 +146,8 @@ let assets = [];
 let histories = {};
 let candles = {};
 let lastPrices = {};
-let subscriptions = {};
 let selectedSymbol = null;
 let currentTimeframe = 30;
-let analysisRunning = false;
 
 function connectDeriv(){
 
@@ -284,15 +158,13 @@ function connectDeriv(){
   );
 
   ws.onopen = () => {
-
     connection.textContent = "Conectado a Deriv";
-    feed.textContent = "Solicitando índices disponibles...";
+    feed.textContent = "Solicitando mercados disponibles...";
 
     ws.send(JSON.stringify({
       active_symbols:"brief",
       req_id:1
     }));
-
   };
 
   ws.onmessage = event => {
@@ -306,52 +178,49 @@ function connectDeriv(){
     }
 
     if(data.error){
-
-      feed.textContent = data.error.message;
+      feed.textContent = "Error de Deriv: " + data.error.message;
       return;
-
     }
 
     if(data.msg_type === "active_symbols"){
-
       processMarkets(data.active_symbols || []);
-
     }
 
     if(data.msg_type === "tick" && data.tick){
-
       processTick(data.tick);
-
     }
-
   };
 
   ws.onerror = () => {
-
     connection.textContent = "Error de conexión";
-
   };
 
   ws.onclose = () => {
-
     connection.textContent = "Conexión cerrada";
     feed.textContent = "Recarga la página para reconectar.";
     analyzeButton.disabled = true;
-
   };
-
 }
+
+/* RECONOCIMIENTO CORREGIDO DE LOS ÍNDICES */
 
 function getIndexNumber(name,symbol){
 
   const text = (name || "") + " " + (symbol || "");
 
-  const match = text.match(
-    /(?:volatility\s*)?(10|25|50|75|100)\b/i
+  const volatilityMatch = text.match(
+    /volatility\s*(10|25|50|75|100)\b/i
   );
 
-  return match ? Number(match[1]) : null;
+  if(volatilityMatch){
+    return Number(volatilityMatch[1]);
+  }
 
+  const symbolMatch = text.match(
+    /(?:1HZ|R_?)(10|25|50|75|100)V?\b/i
+  );
+
+  return symbolMatch ? Number(symbolMatch[1]) : null;
 }
 
 function processMarkets(list){
@@ -362,36 +231,61 @@ function processMarkets(list){
 
     const candidates = list.filter(item => {
 
-      const name = item.display_name || "";
-      const symbol = item.symbol || "";
+      const name =
+        item.display_name ||
+        item.underlying_symbol_name ||
+        item.market ||
+        "";
+
+      const symbol =
+        item.symbol ||
+        item.underlying_symbol ||
+        "";
+
       const detected = getIndexNumber(name,symbol);
 
       return detected === number &&
-        item.symbol &&
+        symbol &&
         /volatility/i.test(name);
-
     });
 
     if(!candidates.length) return;
 
     candidates.sort((a,b) => {
 
-      const aOne = /1s/i.test(a.display_name || "") ||
-        /^1HZ/i.test(a.symbol || "") ? 1 : 0;
+      const symbolA = a.symbol || a.underlying_symbol || "";
+      const symbolB = b.symbol || b.underlying_symbol || "";
 
-      const bOne = /1s/i.test(b.display_name || "") ||
-        /^1HZ/i.test(b.symbol || "") ? 1 : 0;
+      const nameA = a.display_name || a.underlying_symbol_name || "";
+      const nameB = b.display_name || b.underlying_symbol_name || "";
 
-      return bOne-aOne;
+      const priorityA =
+        (/1s/i.test(nameA) || /^1HZ/i.test(symbolA)) ? 1 : 0;
 
+      const priorityB =
+        (/1s/i.test(nameB) || /^1HZ/i.test(symbolB)) ? 1 : 0;
+
+      return priorityB-priorityA;
     });
 
     const chosen = candidates[0];
 
+    const symbol =
+      chosen.symbol ||
+      chosen.underlying_symbol;
+
+    const name =
+      chosen.display_name ||
+      chosen.underlying_symbol_name ||
+      chosen.market ||
+      symbol;
+
+    if(!symbol) return;
+
     found.push({
       number:number,
-      symbol:chosen.symbol,
-      name:chosen.display_name || chosen.symbol
+      symbol:symbol,
+      name:name
     });
 
   });
@@ -400,15 +294,21 @@ function processMarkets(list){
 
   if(!assets.length){
 
-    connection.textContent = "Conectado, pero sin índices reconocidos";
+    connection.textContent = "Conectado, revisando mercados";
+
+    const samples = list.slice(0,5).map(item => {
+      return (
+        (item.underlying_symbol_name || item.display_name || "Sin nombre") +
+        " / " +
+        (item.symbol || item.underlying_symbol || "Sin símbolo")
+      );
+    });
 
     feed.textContent =
       "Mercados recibidos: " + list.length +
-      ". Primeros campos: " +
-      (list[0] ? Object.keys(list[0]).join(", ") : "ninguno");
+      ". Ejemplos: " + samples.join(" | ");
 
     return;
-
   }
 
   assetSelect.innerHTML = "";
@@ -419,7 +319,6 @@ function processMarkets(list){
     candles[asset.symbol] = [];
 
     const option = document.createElement("option");
-
     option.value = asset.symbol;
     option.textContent = asset.name;
 
@@ -444,10 +343,13 @@ function processMarkets(list){
   updateChart();
 
   connection.textContent = "Conectado a Deriv";
+
   feed.textContent =
-    assets.length + " de 5 índices reconocidos.";
+    assets.length + " de 5 índices reconocidos. Recibiendo cotizaciones.";
 
 }
+
+/* RECEPCIÓN DE PRECIOS */
 
 function processTick(tick){
 
@@ -478,8 +380,9 @@ function processTick(tick){
   }
 
   updateMarkets();
-
 }
+
+/* CONSTRUCCIÓN DE VELAS */
 
 function buildCandle(symbol,point){
 
@@ -509,13 +412,11 @@ function buildCandle(symbol,point){
     candle.high = Math.max(candle.high,point.price);
     candle.low = Math.min(candle.low,point.price);
     candle.close = point.price;
-
   }
 
   if(list.length > 500){
     list.shift();
   }
-
 }
 
 function rebuildCandles(){
@@ -533,8 +434,9 @@ function rebuildCandles(){
   });
 
   updateChart();
-
 }
+
+/* LISTA DE MERCADOS */
 
 function updateMarkets(){
 
@@ -544,6 +446,7 @@ function updateMarkets(){
   assets.forEach(asset => {
 
     const tick = lastPrices[asset.symbol];
+
     const count = candles[asset.symbol]
       ? candles[asset.symbol].length : 0;
 
@@ -562,17 +465,18 @@ function updateMarkets(){
 
     const info = document.createElement("div");
     info.className = "market-info";
-    info.textContent = count + " velas disponibles";
+    info.textContent =
+      count + " velas disponibles · " + asset.symbol;
 
     row.appendChild(name);
     row.appendChild(price);
     row.appendChild(info);
 
     container.appendChild(row);
-
   });
-
 }
+
+/* GRÁFICO */
 
 function updateChart(){
 
@@ -595,7 +499,6 @@ function updateChart(){
     ].text;
 
   drawChart(list);
-
 }
 
 function drawChart(list){
@@ -619,7 +522,6 @@ function drawChart(list){
     ctx.moveTo(0,y);
     ctx.lineTo(w,y);
     ctx.stroke();
-
   }
 
   if(!list.length){
@@ -629,7 +531,6 @@ function drawChart(list){
     ctx.fillText("Esperando cotizaciones...",20,35);
 
     return;
-
   }
 
   const shown = list.slice(-45);
@@ -674,16 +575,15 @@ function drawChart(list){
       step*.56,
       height
     );
-
   });
-
 }
+
+/* ANÁLISIS TÉCNICO EXPERIMENTAL */
 
 function average(values){
 
   return values.reduce((sum,value)=>sum+value,0)/
     values.length;
-
 }
 
 function analyzeAsset(symbol){
@@ -698,11 +598,9 @@ function analyzeAsset(symbol){
       reason:"Faltan velas para realizar un análisis suficiente.",
       count:list.length
     };
-
   }
 
   const closes = list.map(c=>c.close);
-
   const recent = closes.slice(-20);
 
   const fast = average(recent.slice(-5));
@@ -722,25 +620,19 @@ function analyzeAsset(symbol){
       reason:"El precio no presenta movimiento suficiente.",
       count:list.length
     };
-
   }
 
-  const bullish =
-    fast > slow && momentum > 0;
-
-  const bearish =
-    fast < slow && momentum < 0;
+  const bullish = fast > slow && momentum > 0;
+  const bearish = fast < slow && momentum < 0;
 
   if(bullish){
 
     return {
       signal:"CALL",
       score:Math.abs(momentum),
-      reason:
-        "Tendencia reciente ascendente y momentum positivo.",
+      reason:"Tendencia reciente ascendente y momentum positivo.",
       count:list.length
     };
-
   }
 
   if(bearish){
@@ -748,29 +640,27 @@ function analyzeAsset(symbol){
     return {
       signal:"PUT",
       score:Math.abs(momentum),
-      reason:
-        "Tendencia reciente descendente y momentum negativo.",
+      reason:"Tendencia reciente descendente y momentum negativo.",
       count:list.length
     };
-
   }
 
   return {
     signal:"ESPERAR",
     score:0,
-    reason:
-      "No existe una dirección suficientemente alineada.",
+    reason:"No existe una dirección suficientemente alineada.",
     count:list.length
   };
-
 }
+
+/* CONFIGURACIÓN Y RESULTADOS */
 
 function updateMode(){
 
   const automatic = modeSelect.value === "auto";
 
-  assetSelect.disabled = automatic || assets.length === 0;
-
+  assetSelect.disabled =
+    automatic || assets.length === 0;
 }
 
 function runAnalysis(){
@@ -809,7 +699,8 @@ function runAnalysis(){
     $("signal").className = "result wait";
 
     $("explanation").textContent =
-      "No se encontró una dirección suficientemente clara.";
+      best ? best.result.reason :
+      "No hay datos suficientes para analizar.";
 
     $("details").textContent =
       modeText +
@@ -818,7 +709,6 @@ function runAnalysis(){
       " · Se necesitan más datos o mejores condiciones.";
 
     return;
-
   }
 
   selectedSymbol = best.asset.symbol;
@@ -843,7 +733,6 @@ function runAnalysis(){
     ].text +
     " · Duración elegida: " + duration +
     " · Velas: " + best.result.count;
-
 }
 
 modeSelect.addEventListener("change",updateMode);
@@ -852,7 +741,6 @@ assetSelect.addEventListener("change",()=>{
 
   selectedSymbol = assetSelect.value;
   updateChart();
-
 });
 
 timeframeSelect.addEventListener("change",rebuildCandles);
@@ -862,6 +750,5 @@ analyzeButton.addEventListener("click",runAnalysis);
 connectDeriv();
 
 </script>
-
 </body>
 </html>
