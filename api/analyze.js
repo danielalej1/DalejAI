@@ -1,131 +1,59 @@
 
-const ALLOWED_SYMBOLS = new Set([
+const BASE_URL = "https://data-api.binance.vision/api/v3/klines";
+
+const ALLOWED_SYMBOLS = [
   "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT",
   "XRPUSDT", "DOGEUSDT", "ADAUSDT", "TRXUSDT",
   "LINKUSDT", "AVAXUSDT", "LTCUSDT", "DOTUSDT"
-]);
+];
 
-const INTERVALS = {
+const INTERVALS = ["1m", "5m", "15m"];
+
+const INTERVAL_ALIASES = {
   "1min": "1m",
   "5min": "5m",
-  "15min": "15m",
-  "1m": "1m",
-  "5m": "5m",
-  "15m": "15m"
+  "15min": "15m"
 };
 
-async function getCandles(symbol, interval) {
-  const url = new URL(
-    "https://data-api.binance.vision/api/v3/klines"
-  );
-
-  url.searchParams.set("symbol", symbol);
-  url.searchParams.set("interval", interval);
-  url.searchParams.set("limit", "120");
-
-  const response = await fetch(url.toString());
-
-  if (!response.ok) {
-    throw new Error(`Binance HTTP ${response.status}`);
-  }
-
-  const data = await response.json();
-
-  if (!Array.isArray(data)) {
-    throw new Error("Respuesta inválida de Binance");
-  }
-
-  const now = Date.now();
-
-  return data
-    .filter(c => Number(c[6]) < now)
-    .map(c => ({
-      time: Math.floor(Number(c[0]) / 1000),
-      open: Number(c[1]),
-      high: Number(c[2]),
-      low: Number(c[3]),
-      close: Number(c[4]),
-      volume: Number(c[5]),
-      closeTime: Number(c[6])
-    }));
-}
+const DURATION_OPTIONS = [1, 2, 3, 5];
 
 function ema(values, period) {
   if (values.length < period) return null;
 
   const multiplier = 2 / (period + 1);
-
-  let result = values
-    .slice(0, period)
-    .reduce((a, b) => a + b, 0) / period;
+  let result = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
 
   for (let i = period; i < values.length; i++) {
-    result =
-      (values[i] - result) * multiplier + result;
+    result = (values[i] - result) * multiplier + result;
   }
 
   return result;
 }
 
-function rsi(values, period = 14) {
+function calculateRSI(values, period = 14) {
   if (values.length <= period) return null;
 
   let gains = 0;
   let losses = 0;
 
-  for (let i = 1; i <= period; i++) {
+  for (let i = values.length - period; i < values.length; i++) {
     const change = values[i] - values[i - 1];
 
     if (change > 0) gains += change;
     else losses += Math.abs(change);
   }
 
-  let avgGain = gains / period;
-  let avgLoss = losses / period;
+  const averageGain = gains / period;
+  const averageLoss = losses / period;
 
-  for (let i = period + 1; i < values.length; i++) {
-    const change = values[i] - values[i - 1];
+  if (averageLoss === 0) return 100;
 
-    avgGain = (
-      avgGain * (period - 1) + Math.max(change, 0)
-    ) / period;
-
-    avgLoss = (
-      avgLoss * (period - 1) + Math.max(-change, 0)
-    ) / period;
-  }
-
-  if (avgLoss === 0) return 100;
-
-  const rs = avgGain / avgLoss;
-  return 100 - (100 / (1 + rs));
+  const rs = averageGain / averageLoss;
+  return 100 - 100 / (1 + rs);
 }
 
-function macd(values) {
-  const line = [];
-
-  for (let i = 0; i < values.length; i++) {
-    const slice = values.slice(0, i + 1);
-
-    if (slice.length < 26) continue;
-
-    line.push(ema(slice, 12) - ema(slice, 26));
-  }
-
-  if (line.length < 9) return null;
-
-  const signal = ema(line, 9);
-  const current = line[line.length - 1];
-
-  return {
-    value: current,
-    signal,
-    histogram: current - signal
-  };
-}
-
-function atr(candles, period = 14) {
-  if (candles.length <= period) return null;
+function calculateATR(candles, period = 14) {
+  if (candles.length < period + 1) return null;
 
   const ranges = [];
 
@@ -141,191 +69,177 @@ function atr(candles, period = 14) {
   }
 
   const recent = ranges.slice(-period);
-
-  return recent.reduce((a, b) => a + b, 0) /
-    recent.length;
+  return recent.reduce((a, b) => a + b, 0) / recent.length;
 }
 
-function analyzeTimeframe(candles) {
-  if (candles.length < 50) {
-    throw new Error(
-      "No hay suficientes velas cerradas para analizar"
-    );
+function calculateMACD(values) {
+  const fast = [];
+  const slow = [];
+  const multiplierFast = 2 / 10;
+  const multiplierSlow = 2 / 27;
+
+  let fastValue = values.slice(0, 9).reduce((a, b) => a + b, 0) / 9;
+  let slowValue = values.slice(0, 26).reduce((a, b) => a + b, 0) / 26;
+
+  for (let i = 0; i < values.length; i++) {
+    if (i >= 9) {
+      fastValue = (values[i] - fastValue) * multiplierFast + fastValue;
+    }
+
+    if (i >= 26) {
+      slowValue = (values[i] - slowValue) * multiplierSlow + slowValue;
+    }
+
+    fast.push(fastValue);
+    slow.push(slowValue);
   }
 
+  const macdValues = values.map((_, i) => fast[i] - slow[i]);
+
+  let signal = macdValues.slice(0, 9).reduce((a, b) => a + b, 0) / 9;
+  const signalMultiplier = 2 / 10;
+
+  for (let i = 9; i < macdValues.length; i++) {
+    signal = (macdValues[i] - signal) * signalMultiplier + signal;
+  }
+
+  const macd = macdValues[macdValues.length - 1];
+
+  return {
+    macd,
+    signal,
+    histogram: macd - signal
+  };
+}
+
+function getTrend(candles) {
   const closes = candles.map(c => c.close);
+  const fastEMA = ema(closes, 9);
+  const slowEMA = ema(closes, 21);
+  const rsi = calculateRSI(closes);
+  const macd = calculateMACD(closes);
   const last = candles[candles.length - 1];
-  const previous = candles[candles.length - 2];
 
-  const ema9 = ema(closes, 9);
-  const ema21 = ema(closes, 21);
-  const rsiValue = rsi(closes);
-  const macdValue = macd(closes);
-  const atrValue = atr(candles);
+  const bullish =
+    Number(fastEMA > slowEMA) +
+    Number(last.close > fastEMA) +
+    Number(rsi !== null && rsi > 50) +
+    Number(macd.histogram > 0) +
+    Number(last.close > candles[candles.length - 2].close);
 
-  const recent = candles.slice(-20);
+  const bearish =
+    Number(fastEMA < slowEMA) +
+    Number(last.close < fastEMA) +
+    Number(rsi !== null && rsi < 50) +
+    Number(macd.histogram < 0) +
+    Number(last.close < candles[candles.length - 2].close);
 
-  const support = Math.min(
-    ...recent.map(c => c.low)
-  );
+  let trend = "MIXTA";
 
-  const resistance = Math.max(
-    ...recent.map(c => c.high)
-  );
-
-  let bullish = 0;
-  let bearish = 0;
-
-  if (ema9 > ema21) bullish++;
-  if (ema9 < ema21) bearish++;
-
-  if (last.close > ema9) bullish++;
-  if (last.close < ema9) bearish++;
-
-  if (rsiValue !== null) {
-    if (rsiValue > 50 && rsiValue < 70) bullish++;
-    if (rsiValue < 50 && rsiValue > 30) bearish++;
+  if (bullish >= 4 && bullish - bearish >= 2) {
+    trend = "ALCISTA";
+  } else if (bearish >= 4 && bearish - bullish >= 2) {
+    trend = "BAJISTA";
   }
-
-  if (macdValue) {
-    if (macdValue.histogram > 0) bullish++;
-    if (macdValue.histogram < 0) bearish++;
-  }
-
-  if (last.close > previous.close) bullish++;
-  if (last.close < previous.close) bearish++;
-
-  const trend =
-    ema9 > ema21 && last.close > ema9
-      ? "ALCISTA"
-      : ema9 < ema21 && last.close < ema9
-        ? "BAJISTA"
-        : "MIXTA";
-
-  const nearSupport =
-    atrValue !== null &&
-    Math.abs(last.close - support) <= atrValue * 0.5;
-
-  const nearResistance =
-    atrValue !== null &&
-    Math.abs(resistance - last.close) <= atrValue * 0.5;
 
   return {
     trend,
     bullish,
     bearish,
-    last,
-    previous,
-    ema9,
-    ema21,
-    rsi: rsiValue,
-    macd: macdValue,
-    atr: atrValue,
-    support,
-    resistance,
-    nearSupport,
-    nearResistance
+    ema9: fastEMA,
+    ema21: slowEMA,
+    rsi,
+    macd,
+    last
   };
 }
 
-function evaluateSetup(direction, a1, a5, a15, ages, allDataFresh) {
-  const isCall = direction === "CALL";
+function getLevels(candles) {
+  const closed = candles.slice(-30);
 
-  const checks = isCall
-    ? [
-        {
-          name: "Tendencia de 15 minutos alcista",
-          ok: a15.trend === "ALCISTA"
-        },
-        {
-          name: "Tendencia de 5 minutos alcista",
-          ok: a5.trend === "ALCISTA"
-        },
-        {
-          name: "Fuerza alcista en 1 minuto",
-          ok: a1.bullish >= 4 && a1.bullish > a1.bearish
-        },
-        {
-          name: "Vela de confirmación alcista",
-          ok: a1.last.close > a1.last.open
-        },
-        {
-          name: "Espacio disponible hasta resistencia",
-          ok: !a1.nearResistance
-        },
-        {
-          name: "Datos recientes en las tres temporalidades",
-          ok: allDataFresh
-        },
-        {
-          name: "Última vela de 1 minuto reciente",
-          ok: ages["1m"] <= 15
-        },
-        {
-          name: "MACD con impulso positivo",
-          ok: Boolean(a1.macd && a1.macd.histogram > 0)
-        }
-      ]
-    : [
-        {
-          name: "Tendencia de 15 minutos bajista",
-          ok: a15.trend === "BAJISTA"
-        },
-        {
-          name: "Tendencia de 5 minutos bajista",
-          ok: a5.trend === "BAJISTA"
-        },
-        {
-          name: "Fuerza bajista en 1 minuto",
-          ok: a1.bearish >= 4 && a1.bearish > a1.bullish
-        },
-        {
-          name: "Vela de confirmación bajista",
-          ok: a1.last.close < a1.last.open
-        },
-        {
-          name: "Espacio disponible hasta soporte",
-          ok: !a1.nearSupport
-        },
-        {
-          name: "Datos recientes en las tres temporalidades",
-          ok: allDataFresh
-        },
-        {
-          name: "Última vela de 1 minuto reciente",
-          ok: ages["1m"] <= 15
-        },
-        {
-          name: "MACD con impulso negativo",
-          ok: Boolean(a1.macd && a1.macd.histogram < 0)
-        }
-      ];
+  return {
+    support: Math.min(...closed.map(c => c.low)),
+    resistance: Math.max(...closed.map(c => c.high))
+  };
+}
 
-  const confirmed = checks.filter(item => item.ok).length;
-  const score = Math.round(
-    (confirmed / checks.length) * 100
-  );
+async function getCandles(symbol, interval) {
+  const url = `${BASE_URL}?symbol=${symbol}&interval=${interval}&limit=100`;
 
-  const pending = checks
-    .filter(item => !item.ok)
-    .map(item => item.name);
+  const response = await fetch(url);
 
-  const label =
-    score >= 75
-      ? "FUERTE"
-      : score >= 50
-        ? "MODERADA"
-        : "BAJA";
+  if (!response.ok) {
+    throw new Error(`Binance respondió con error HTTP ${response.status} para ${interval}.`);
+  }
+
+  const data = await response.json();
+
+  if (!Array.isArray(data) || data.length < 30) {
+    throw new Error(`No hay suficientes velas para ${interval}.`);
+  }
+
+  return data.map(k => ({
+    time: Math.floor(k[0] / 1000),
+    open: Number(k[1]),
+    high: Number(k[2]),
+    low: Number(k[3]),
+    close: Number(k[4]),
+    volume: Number(k[5]),
+    closeTime: Number(k[6]),
+    isClosed: Number(k[6]) < Date.now()
+  })).filter(c => c.isClosed);
+}
+
+function candleAge(candle) {
+  return Math.max(0, Math.floor((Date.now() - candle.closeTime) / 1000));
+}
+
+function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
+  const bullish = direction === "CALL";
+
+  const trend = bullish ? "ALCISTA" : "BAJISTA";
+  const score1 = bullish ? a1.bullish : a1.bearish;
+
+  const last = a1.last;
+  const previousClose = a1.previousClose;
+  const candleConfirmed = bullish
+    ? last.close > last.open && last.close > previousClose
+    : last.close < last.open && last.close < previousClose;
+
+  const roomToLevel = bullish
+    ? levels.resistance - last.close
+    : last.close - levels.support;
+
+  const enoughRoom = roomToLevel > 0 &&
+    roomToLevel >= Math.max(a1.atr * 0.35, last.close * 0.0001);
+
+  const checks = [
+    { name: `Tendencia de 15 minutos ${bullish ? "alcista" : "bajista"}`, ok: a15.trend === trend },
+    { name: `Tendencia de 5 minutos ${bullish ? "alcista" : "bajista"}`, ok: a5.trend === trend },
+    { name: `Fuerza ${bullish ? "alcista" : "bajista"} en 1 minuto`, ok: score1 >= 4 },
+    { name: `Vela de confirmación ${bullish ? "alcista" : "bajista"}`, ok: candleConfirmed },
+    { name: "Espacio disponible hasta el nivel contrario", ok: enoughRoom },
+    { name: "Datos recientes en las tres temporalidades", ok: allDataFresh },
+    { name: "Última vela de 1 minuto reciente", ok: ages["1m"] <= 15 },
+    { name: `MACD con impulso ${bullish ? "positivo" : "negativo"}`, ok: bullish ? a1.macd.histogram > 0 : a1.macd.histogram < 0 }
+  ];
+
+  const confirmed = checks.filter(c => c.ok).length;
 
   return {
     direction,
-    score,
-    label,
     confirmed,
     total: checks.length,
-    pending,
-    checklist: checks
+    checks,
+    pending: checks.filter(c => !c.ok).map(c => c.name),
+    ready: confirmed === checks.length
   };
+}
+
+function round(value, decimals = 8) {
+  return value === null || !Number.isFinite(value)
+    ? null
+    : Number(value.toFixed(decimals));
 }
 
 export default async function handler(req, res) {
@@ -334,69 +248,60 @@ export default async function handler(req, res) {
   if (req.method !== "GET") {
     return res.status(405).json({
       success: false,
-      error: "Método no permitido"
-    });
-  }
-
-  const symbol = String(req.query.symbol || "BTCUSDT")
-    .toUpperCase()
-    .replace("/", "")
-    .trim();
-
-  const interval = INTERVALS[
-    String(req.query.interval || "1min")
-  ];
-
-  const duration = Number(req.query.duration || 1);
-
-  if (!ALLOWED_SYMBOLS.has(symbol)) {
-    return res.status(400).json({
-      success: false,
-      error: "Criptomoneda no permitida"
-    });
-  }
-
-  if (!interval) {
-    return res.status(400).json({
-      success: false,
-      error: "Temporalidad no permitida"
-    });
-  }
-
-  if (![1, 2, 3, 5].includes(duration)) {
-    return res.status(400).json({
-      success: false,
-      error: "Duración no permitida"
+      error: "Método no permitido."
     });
   }
 
   try {
-    const [candles1m, candles5m, candles15m] =
-      await Promise.all([
-        getCandles(symbol, "1m"),
-        getCandles(symbol, "5m"),
-        getCandles(symbol, "15m")
-      ]);
+    const symbol = String(req.query.symbol || "BTCUSDT").toUpperCase();
 
-    const a1 = analyzeTimeframe(candles1m);
-    const a5 = analyzeTimeframe(candles5m);
-    const a15 = analyzeTimeframe(candles15m);
+    let interval = String(req.query.interval || "1m").toLowerCase();
+    interval = INTERVAL_ALIASES[interval] || interval;
 
-    const now = Date.now();
+    const duration = Number(req.query.duration || 1);
+
+    if (!ALLOWED_SYMBOLS.includes(symbol)) {
+      return res.status(400).json({
+        success: false,
+        error: "Activo no permitido."
+      });
+    }
+
+    if (!INTERVALS.includes(interval)) {
+      return res.status(400).json({
+        success: false,
+        error: "Temporalidad no permitida."
+      });
+    }
+
+    if (!DURATION_OPTIONS.includes(duration)) {
+      return res.status(400).json({
+        success: false,
+        error: "Duración no permitida."
+      });
+    }
+
+    const [candles1, candles5, candles15] = await Promise.all([
+      getCandles(symbol, "1m"),
+      getCandles(symbol, "5m"),
+      getCandles(symbol, "15m")
+    ]);
+
+    const a1 = getTrend(candles1);
+    const a5 = getTrend(candles5);
+    const a15 = getTrend(candles15);
+
+    const closes1 = candles1.map(c => c.close);
+    const atr = calculateATR(candles1);
+
+    a1.atr = atr;
+    a1.last = candles1[candles1.length - 1];
+    a1.previousClose = candles1[candles1.length - 2].close;
 
     const ages = {
-      "1m": Math.max(
-        0,
-        Math.floor((now - a1.last.closeTime) / 1000)
-      ),
-      "5m": Math.max(
-        0,
-        Math.floor((now - a5.last.closeTime) / 1000)
-      ),
-      "15m": Math.max(
-        0,
-        Math.floor((now - a15.last.closeTime) / 1000)
-      )
+      "1m": candleAge(candles1[candles1.length - 1]),
+      "5m": candleAge(candles5[candles5.length - 1]),
+      "15m": candleAge(candles15[candles15.length - 1])
     };
 
     const allDataFresh =
@@ -404,103 +309,79 @@ export default async function handler(req, res) {
       ages["5m"] <= 600 &&
       ages["15m"] <= 1800;
 
-    const bullishSetup =
-      a15.trend === "ALCISTA" &&
-      a5.trend === "ALCISTA" &&
-      a1.bullish >= 4 &&
-      a1.bullish > a1.bearish &&
-      a1.last.close > a1.last.open &&
-      !a1.nearResistance;
+    const levels = getLevels(candles1);
 
-    const bearishSetup =
-      a15.trend === "BAJISTA" &&
-      a5.trend === "BAJISTA" &&
-      a1.bearish >= 4 &&
-      a1.bearish > a1.bullish &&
-      a1.last.close < a1.last.open &&
-      !a1.nearSupport;
-
-    const callEvaluation = evaluateSetup(
-      "CALL", a1, a5, a15, ages, allDataFresh
+    const callSetup = evaluateSetup(
+      "CALL", a1, a5, a15, ages, levels, allDataFresh
     );
 
-    const putEvaluation = evaluateSetup(
-      "PUT", a1, a5, a15, ages, allDataFresh
+    const putSetup = evaluateSetup(
+      "PUT", a1, a5, a15, ages, levels, allDataFresh
     );
 
-    const evaluation =
-      callEvaluation.score > putEvaluation.score
-        ? callEvaluation
-        : putEvaluation.score > callEvaluation.score
-          ? putEvaluation
-          : a1.bearish > a1.bullish
-            ? putEvaluation
-            : callEvaluation;
+    let selected = null;
 
-    let signal = "ESPERAR";
-    let entry = "NO ENTRAR";
-    let reason = "No hay confirmaciones técnicas suficientes.";
-
-    if (!allDataFresh) {
-      reason = "Los datos están retrasados. Entrada bloqueada.";
-    } else if (bullishSetup) {
-      signal = "CALL";
-      entry = ages["1m"] <= 15
-        ? "ENTRAR AHORA"
-        : "ESPERAR NUEVA CONFIRMACIÓN";
-
-      reason = "Tendencia alcista alineada en 15m, 5m y 1m.";
-    } else if (bearishSetup) {
-      signal = "PUT";
-      entry = ages["1m"] <= 15
-        ? "ENTRAR AHORA"
-        : "ESPERAR NUEVA CONFIRMACIÓN";
-
-      reason = "Tendencia bajista alineada en 15m, 5m y 1m.";
+    if (callSetup.ready && !putSetup.ready) {
+      selected = callSetup;
+    } else if (putSetup.ready && !callSetup.ready) {
+      selected = putSetup;
     }
 
-    if (signal !== "ESPERAR" && ages["1m"] > 15) {
-      reason += " La última vela cerrada no es suficientemente reciente.";
-    }
+    const strongest = callSetup.confirmed >= putSetup.confirmed
+      ? callSetup
+      : putSetup;
 
-    const rsiStatus =
-      a1.rsi >= 70
-        ? "SOBRECOMPRA"
-        : a1.rsi <= 30
-          ? "SOBREVENTA"
-          : "NORMAL";
+    const signal = selected ? selected.direction : "ESPERAR";
 
-    const rsiAlert =
-      rsiStatus === "SOBRECOMPRA"
-        ? "Precaución: RSI elevado. Puede existir riesgo de corrección."
-        : rsiStatus === "SOBREVENTA"
-          ? "Precaución: RSI bajo. Puede existir riesgo de rebote."
-          : "RSI dentro de su rango habitual.";
+    const confidenceScore = Math.round(
+      strongest.confirmed / strongest.total * 100
+    );
 
-    const durationDescriptions = {
-      1: "Operación de 1 minuto: requiere confirmación inmediata.",
-      2: "Operación de 2 minutos: vigilar continuidad del movimiento.",
-      3: "Operación de 3 minutos: buscar tendencia sostenida.",
-      5: "Operación de 5 minutos: priorizar alineación de temporalidades."
-    };
+    const rsi = a1.rsi;
 
-    return res.status(200).json({
+    const rsiStatus = rsi >= 70
+      ? "SOBRECOMPRA"
+      : rsi <= 30
+        ? "SOBREVENTA"
+        : "NORMAL";
+
+    const rsiAlert = rsiStatus === "SOBRECOMPRA"
+      ? "RSI elevado. Precaución ante posibles retrocesos."
+      : rsiStatus === "SOBREVENTA"
+        ? "RSI bajo. Precaución ante posibles rebotes."
+        : "RSI dentro de su rango habitual.";
+
+    const selectedSetup = selected || strongest;
+
+    const reason = selected
+      ? `Las ocho condiciones técnicas están confirmadas para ${selected.direction}.`
+      : `Faltan ${selectedSetup.pending.length} confirmaciones. ${selectedSetup.pending.join("; ")}.`;
+
+    const confidenceLabel =
+      confidenceScore >= 87 ? "FUERTE" :
+      confidenceScore >= 62 ? "MODERADA" :
+      "DÉBIL";
+
+    const priceDecimals = symbol.endsWith("USDT") && symbol.startsWith("BTC")
+      ? 2
+      : 8;
+
+    const result = {
       success: true,
       provider: "Binance",
       symbol,
       interval,
       duration,
-
       signal,
-      entry,
+      entry: selected ? "ENTRADA CONFIRMADA" : "NO ENTRAR",
       reason,
 
       confidence: {
-        score: evaluation.score,
-        label: evaluation.label,
-        confirmed: evaluation.confirmed,
-        total: evaluation.total,
-        directionEvaluated: evaluation.direction,
+        score: confidenceScore,
+        label: confidenceLabel,
+        confirmed: strongest.confirmed,
+        total: strongest.total,
+        directionEvaluated: strongest.direction,
         meaning: "Porcentaje de criterios técnicos cumplidos. No representa una probabilidad de ganancia."
       },
 
@@ -508,11 +389,11 @@ export default async function handler(req, res) {
       rsiAlert,
 
       entryChecklist: {
-        directionEvaluated: evaluation.direction,
-        confirmed: evaluation.confirmed,
-        total: evaluation.total,
-        pending: evaluation.pending,
-        checks: evaluation.checklist
+        directionEvaluated: selectedSetup.direction,
+        confirmed: selectedSetup.confirmed,
+        total: selectedSetup.total,
+        pending: selectedSetup.pending,
+        checks: selectedSetup.checks
       },
 
       scores: {
@@ -522,23 +403,24 @@ export default async function handler(req, res) {
       },
 
       indicators: {
-        RSI: a1.rsi,
-        EMA9: a1.ema9,
-        EMA21: a1.ema21,
-        MACD: a1.macd?.value ?? null,
-        MACDHistogram: a1.macd?.histogram ?? null,
-        ATR: a1.atr
+        RSI: round(rsi, 4),
+        EMA9: round(a1.ema9, priceDecimals),
+        EMA21: round(a1.ema21, priceDecimals),
+        MACD: round(a1.macd.macd, priceDecimals),
+        MACDHistogram: round(a1.macd.histogram, priceDecimals),
+        ATR: round(atr, priceDecimals)
       },
 
       levels: {
-        support: a1.support,
-        resistance: a1.resistance
+        support: round(levels.support, priceDecimals),
+        resistance: round(levels.resistance, priceDecimals)
       },
 
       dataFreshness: ages,
       allDataFresh,
 
-      durationAssessment: durationDescriptions[duration],
+      durationAssessment:
+        `Operación de ${duration} minuto${duration > 1 ? "s" : ""}: la duración no modifica los requisitos de confirmación.`,
 
       multiTimeframe: {
         "1m": {
@@ -562,15 +444,15 @@ export default async function handler(req, res) {
       },
 
       analyzedAt: new Date().toISOString()
-    });
+    };
+
+    return res.status(200).json(result);
 
   } catch (error) {
-    console.error("Binance analysis error:", error);
-
-    return res.status(502).json({
+    return res.status(500).json({
       success: false,
       provider: "Binance",
-      error: error.message || "No se pudo analizar el mercado"
+      error: error.message || "Error interno al analizar el mercado."
     });
   }
 }
