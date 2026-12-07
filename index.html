@@ -10,26 +10,16 @@
 
 <style>
 :root{
---bg:#070b16;
---panel:#101a2d;
---panel2:#0b1425;
---line:rgba(120,166,230,.15);
---blue:#35a9ff;
---cyan:#53e5ff;
---purple:#9672ff;
---gold:#f4cb72;
---text:#f0f5ff;
---muted:#8494ae;
---green:#31e2a4;
---red:#ff607e;
+--bg:#070b16;--panel:#101a2d;--panel2:#0b1425;
+--line:rgba(120,166,230,.15);--blue:#35a9ff;--cyan:#53e5ff;
+--purple:#9672ff;--gold:#f4cb72;--text:#f0f5ff;
+--muted:#8494ae;--green:#31e2a4;--red:#ff607e;
 }
 *{box-sizing:border-box}
 body{
 margin:0;color:var(--text);
-background:
-radial-gradient(ellipse at 12% 0%,rgba(36,120,255,.17),transparent 38%),
-radial-gradient(ellipse at 92% 15%,rgba(135,75,255,.15),transparent 35%),
-var(--bg);
+background:radial-gradient(ellipse at 12% 0%,rgba(36,120,255,.17),transparent 38%),
+radial-gradient(ellipse at 92% 15%,rgba(135,75,255,.15),transparent 35%),var(--bg);
 font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 min-height:100vh
 }
@@ -72,8 +62,7 @@ display:flex;align-items:center;gap:9px
 .field label{display:block;color:var(--muted);font-size:11px;margin:0 0 8px 2px;font-weight:650}
 select{
 width:100%;padding:14px 12px;color:var(--text);background:#0a1425;
-border:1px solid #2a3e5d;border-radius:12px;outline:none;font-size:13px;
-transition:.2s
+border:1px solid #2a3e5d;border-radius:12px;outline:none;font-size:13px;transition:.2s
 }
 select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(54,169,255,.12)}
 .primary{
@@ -155,47 +144,51 @@ border-radius:15px;padding:17px;min-width:0
 .check-item.ok .check-icon{color:var(--green)}
 .check-item.pending .check-icon{color:var(--gold)}
 .check-summary{color:var(--muted);font-size:11px;margin:0 0 13px}
-.check-direction{color:var(--cyan);font-weight:900}
 .small-note{font-size:10px;color:var(--muted);line-height:1.6;margin-top:11px}
 .section-caption{font-size:10px;color:var(--muted);margin:-8px 0 14px;line-height:1.5}
 
-/* NEXUS · CONFLUENCIA MULTITEMPORAL */
-.confluence-panel{position:relative;overflow:hidden}
-.confluence-panel:after{
-content:"";position:absolute;width:220px;height:220px;right:-110px;top:-110px;
-border-radius:50%;background:rgba(83,229,255,.07);filter:blur(45px);pointer-events:none
-}
-.confluence-grid{
-display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
-gap:12px;position:relative;z-index:1
-}
+/* CONFLUENCIA */
+.confluence-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .confluence-card{
-padding:18px 12px;border-radius:15px;background:rgba(5,13,25,.55);
-border:1px solid var(--line);text-align:center;transition:.25s;min-width:0
+padding:17px 10px;border-radius:14px;background:rgba(5,13,25,.5);
+border:1px solid var(--line);text-align:center
 }
-.tf-name{font-size:10px;letter-spacing:2px;color:var(--muted);font-weight:900}
-.confluence-icon{font-size:25px;margin:12px 0}
-.confluence-trend{font-size:12px;font-weight:950;letter-spacing:.5px}
-.confluence-card.up-card{border-color:rgba(49,226,164,.35);background:rgba(49,226,164,.07)}
-.confluence-card.down-card{border-color:rgba(255,96,126,.35);background:rgba(255,96,126,.07)}
-.confluence-card.mixed-card{border-color:rgba(244,203,114,.3);background:rgba(244,203,114,.06)}
+.confluence-card span{display:block;color:var(--muted);font-size:10px;margin-bottom:10px;letter-spacing:1px}
+.confluence-icon{font-size:22px;display:block;margin-bottom:8px}
+.confluence-card strong{font-size:12px}
 .confluence-summary{
-margin-top:14px;padding:17px;border:1px solid var(--line);
-border-radius:14px;background:rgba(5,13,25,.5);position:relative;z-index:1
+margin-top:13px;padding:16px;border-radius:14px;
+background:rgba(5,13,25,.48);border:1px solid var(--line)
 }
-.confluence-status{font-size:15px;font-weight:950;letter-spacing:1px;margin-bottom:7px}
-.confluence-description{font-size:11px;line-height:1.7;color:#a8b8ce}
-.confluence-status.aligned-up{color:var(--green)}
-.confluence-status.aligned-down{color:var(--red)}
-.confluence-status.conflict{color:var(--gold)}
-.confluence-status.mixed{color:var(--gold)}
-.confluence-status.waiting{color:var(--cyan)}
-.confluence-meter{display:flex;gap:5px;margin-top:13px}
-.confluence-meter span{height:5px;flex:1;border-radius:10px;background:#26364e}
-.confluence-meter span.active{
-background:linear-gradient(90deg,var(--blue),var(--cyan));
-box-shadow:0 0 10px rgba(83,229,255,.3)
+.confluence-status{font-size:15px;font-weight:950;letter-spacing:.6px;color:var(--gold)}
+.confluence-description{font-size:11px;color:#a8b8ce;line-height:1.7;margin-top:8px}
+.confluence-meter{height:7px;border-radius:20px;background:#1a2941;overflow:hidden;margin-top:13px}
+.confluence-meter div{height:100%;width:0;border-radius:20px;background:linear-gradient(90deg,var(--blue),var(--cyan));transition:width .4s}
+
+/* CALIDAD DE SEÑAL */
+.quality-top{display:flex;align-items:center;gap:15px;flex-wrap:wrap}
+.quality-orb{
+width:75px;height:75px;border-radius:50%;display:grid;place-items:center;
+background:rgba(244,203,114,.08);border:1px solid rgba(244,203,114,.3);
+box-shadow:0 0 25px rgba(244,203,114,.08);font-size:27px;flex-shrink:0
 }
+.quality-orb.good{background:rgba(49,226,164,.09);border-color:rgba(49,226,164,.4)}
+.quality-orb.watch{background:rgba(53,169,255,.09);border-color:rgba(53,169,255,.4)}
+.quality-orb.bad{background:rgba(255,96,126,.08);border-color:rgba(255,96,126,.35)}
+.quality-title{font-size:20px;font-weight:950;letter-spacing:.5px;color:var(--gold)}
+.quality-title.good{color:var(--green)}
+.quality-title.watch{color:var(--cyan)}
+.quality-title.bad{color:var(--red)}
+.quality-description{font-size:11px;color:#a8b8ce;line-height:1.7;margin-top:6px}
+.quality-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:17px}
+.quality-stat{padding:13px;background:rgba(5,13,25,.48);border:1px solid var(--line);border-radius:12px}
+.quality-stat span{display:block;color:var(--muted);font-size:9px;letter-spacing:.8px}
+.quality-stat strong{display:block;font-size:17px;margin-top:8px}
+.quality-blockers{display:grid;gap:8px;margin-top:14px}
+.quality-blocker{padding:11px 12px;border:1px solid var(--line);background:rgba(5,13,25,.42);border-radius:10px;font-size:11px;line-height:1.5;color:#b5c4d9}
+.quality-blocker strong{color:var(--gold);margin-right:6px}
+.quality-footnote{font-size:10px;color:var(--muted);line-height:1.6;margin-top:13px}
+
 @media(max-width:700px){
 .app{padding:17px 12px 35px}
 .grid-main{grid-template-columns:1fr}
@@ -211,8 +204,8 @@ box-shadow:0 0 10px rgba(83,229,255,.3)
 .brand h1{font-size:17px}
 .status{font-size:9px;padding:8px}
 .tf-grid,.fresh-grid,.confluence-grid{gap:6px}
-.confluence-card{padding:14px 6px}
-.confluence-trend{font-size:10px}
+.quality-stats{gap:6px}
+.quality-stat{padding:10px}
 }
 </style>
 </head>
@@ -295,7 +288,6 @@ box-shadow:0 0 10px rgba(83,229,255,.3)
 </div>
 <div id="chart"></div>
 </section>
-
 <section class="panel signal-card">
 <div class="signal-label">DECISIÓN OPERATIVA</div>
 <div class="signal" id="signal">ESPERAR</div>
@@ -356,35 +348,27 @@ box-shadow:0 0 10px rgba(83,229,255,.3)
 </div>
 </section>
 
-<!-- NUEVO MODULO DE CONFLUENCIA -->
-<section class="panel confluence-panel">
+<section class="panel">
 <div class="panel-title">07 / Confluencia multitemporal</div>
 <p class="section-caption">Compara la dirección de las tres temporalidades para detectar alineación o contradicción entre tendencias.</p>
-
 <div class="confluence-grid">
-<div class="confluence-card" id="confCard1">
-<div class="tf-name">1 MINUTO</div>
-<div class="confluence-icon" id="confIcon1">◈</div>
-<div class="confluence-trend neutral" id="confTrend1">PENDIENTE</div>
+<div class="confluence-card">
+<span>1 MINUTO</span><i class="confluence-icon" id="confIcon1">↔</i>
+<strong id="confTrend1" class="neutral">PENDIENTE</strong>
 </div>
-<div class="confluence-card" id="confCard5">
-<div class="tf-name">5 MINUTOS</div>
-<div class="confluence-icon" id="confIcon5">◈</div>
-<div class="confluence-trend neutral" id="confTrend5">PENDIENTE</div>
+<div class="confluence-card">
+<span>5 MINUTOS</span><i class="confluence-icon" id="confIcon5">↔</i>
+<strong id="confTrend5" class="neutral">PENDIENTE</strong>
 </div>
-<div class="confluence-card" id="confCard15">
-<div class="tf-name">15 MINUTOS</div>
-<div class="confluence-icon" id="confIcon15">◈</div>
-<div class="confluence-trend neutral" id="confTrend15">PENDIENTE</div>
+<div class="confluence-card">
+<span>15 MINUTOS</span><i class="confluence-icon" id="confIcon15">↔</i>
+<strong id="confTrend15" class="neutral">PENDIENTE</strong>
 </div>
 </div>
-
 <div class="confluence-summary">
-<div class="confluence-status waiting" id="confluenceStatus">ESPERANDO ANÁLISIS</div>
-<div class="confluence-description" id="confluenceDescription">La lectura de confluencia aparecerá cuando se complete el análisis de las tres temporalidades.</div>
-<div class="confluence-meter" id="confluenceMeter">
-<span></span><span></span><span></span>
-</div>
+<div class="confluence-status" id="confluenceStatus">CONFLUENCIA PENDIENTE</div>
+<div class="confluence-description" id="confluenceDescription">La lectura aparecerá después del análisis.</div>
+<div class="confluence-meter"><div id="confluenceMeter"></div></div>
 </div>
 <div class="small-note">La confluencia describe la alineación de tendencias. No constituye por sí sola una señal de entrada.</div>
 </section>
@@ -415,6 +399,26 @@ box-shadow:0 0 10px rgba(83,229,255,.3)
 <div class="message" id="durationMessage"></div>
 </section>
 
+<section class="panel">
+<div class="panel-title">10 / Calidad de señal</div>
+<div class="quality-top">
+<div class="quality-orb" id="qualityOrb">◈</div>
+<div>
+<div class="quality-title" id="qualityTitle">ESPERANDO ANÁLISIS</div>
+<div class="quality-description" id="qualityDescription">Ejecuta un análisis para evaluar la calidad de las condiciones técnicas.</div>
+</div>
+</div>
+<div class="quality-stats">
+<div class="quality-stat"><span>CONFIRMACIONES</span><strong id="qualityChecks">—</strong></div>
+<div class="quality-stat"><span>ALINEACIÓN</span><strong id="qualityAlignment">—</strong></div>
+<div class="quality-stat"><span>DECISIÓN</span><strong id="qualityDecision">—</strong></div>
+</div>
+<div class="quality-blockers" id="qualityBlockers">
+<div class="quality-blocker">Los bloqueos y condiciones pendientes aparecerán después del análisis.</div>
+</div>
+<div class="quality-footnote">CONFIRMADA significa que el motor recibió una señal de entrada y cumplió sus requisitos técnicos. No representa una garantía ni una probabilidad de éxito.</div>
+</section>
+
 <div class="footer">
 <b>DALEJAI NEXUS</b> · MARKET INTELLIGENCE<br>
 Herramienta informativa de análisis técnico. Las señales no garantizan resultados.<br>
@@ -435,8 +439,7 @@ container.innerHTML='<div class="message">No se pudo cargar el gráfico.</div>';
 return;
 }
 chart=LightweightCharts.createChart(container,{
-width:container.clientWidth,
-height:container.clientHeight,
+width:container.clientWidth,height:container.clientHeight,
 layout:{background:{type:"solid",color:"#101a2b"},textColor:"#91a5c0"},
 grid:{vertLines:{color:"rgba(130,160,200,.07)"},horzLines:{color:"rgba(130,160,200,.07)"}},
 rightPriceScale:{borderColor:"rgba(130,160,200,.18)"},
@@ -463,8 +466,7 @@ function setText(id,value){$(id).textContent=value??"—";}
 function setTrend(id,value){
 const el=$(id);
 const v=String(value||"PENDIENTE").toUpperCase();
-el.textContent=v;
-el.className="";
+el.textContent=v;el.className="";
 if(v==="ALCISTA")el.classList.add("up");
 else if(v==="BAJISTA")el.classList.add("down");
 else el.classList.add("neutral");
@@ -478,108 +480,140 @@ return n<60?n+" segundos":Math.floor(n/60)+" min";
 
 function showError(message){$("toast").textContent=message;}
 
-/* CONFLUENCIA MULTITEMPORAL */
 function resetConfluence(){
-const ids=[
-{card:"confCard1",icon:"confIcon1",trend:"confTrend1"},
-{card:"confCard5",icon:"confIcon5",trend:"confTrend5"},
-{card:"confCard15",icon:"confIcon15",trend:"confTrend15"}
-];
-
-ids.forEach(item=>{
-$(item.card).className="confluence-card";
-setText(item.icon,"◈");
-setText(item.trend,"PENDIENTE");
-$(item.trend).className="confluence-trend neutral";
-});
-
-setText("confluenceStatus","ESPERANDO ANÁLISIS");
-$("confluenceStatus").className="confluence-status waiting";
-setText("confluenceDescription","La lectura de confluencia aparecerá cuando se complete el análisis de las tres temporalidades.");
-$("confluenceMeter").querySelectorAll("span").forEach(el=>el.classList.remove("active"));
+["confTrend1","confTrend5","confTrend15"].forEach(id=>setTrend(id,"PENDIENTE"));
+["confIcon1","confIcon5","confIcon15"].forEach(id=>setText(id,"↔"));
+setText("confluenceStatus","CONFLUENCIA PENDIENTE");
+setText("confluenceDescription","La lectura aparecerá después del análisis.");
+$("confluenceMeter").style.width="0%";
 }
 
 function renderConfluence(mt){
-const entries=[
-{key:"1m",card:"confCard1",icon:"confIcon1",trend:"confTrend1"},
-{key:"5m",card:"confCard5",icon:"confIcon5",trend:"confTrend5"},
-{key:"15m",card:"confCard15",icon:"confIcon15",trend:"confTrend15"}
+const values=[
+{trend:String(mt["1m"]?.trend||"PENDIENTE").toUpperCase(),id:"confTrend1",icon:"confIcon1"},
+{trend:String(mt["5m"]?.trend||"PENDIENTE").toUpperCase(),id:"confTrend5",icon:"confIcon5"},
+{trend:String(mt["15m"]?.trend||"PENDIENTE").toUpperCase(),id:"confTrend15",icon:"confIcon15"}
 ];
-
-const trends=entries.map(item=>
-String(mt?.[item.key]?.trend||"PENDIENTE").toUpperCase()
-);
-
-entries.forEach((item,index)=>{
-const trend=trends[index];
-const card=$(item.card);
-const icon=$(item.icon);
-const label=$(item.trend);
-
-card.className="confluence-card";
-label.textContent=trend;
-label.className="confluence-trend";
-
-if(trend==="ALCISTA"){
-card.classList.add("up-card");
-icon.textContent="↗";
-label.classList.add("up");
-}else if(trend==="BAJISTA"){
-card.classList.add("down-card");
-icon.textContent="↘";
-label.classList.add("down");
-}else if(trend==="MIXTA"){
-card.classList.add("mixed-card");
-icon.textContent="↔";
-label.classList.add("neutral");
-}else{
-icon.textContent="◈";
-label.textContent="PENDIENTE";
-label.classList.add("neutral");
-}
+values.forEach(item=>{
+setTrend(item.id,item.trend);
+setText(item.icon,item.trend==="ALCISTA"?"↗":item.trend==="BAJISTA"?"↘":"↔");
 });
+const trends=values.map(x=>x.trend);
+const valid=trends.filter(x=>x==="ALCISTA"||x==="BAJISTA");
+const bullish=valid.filter(x=>x==="ALCISTA").length;
+const bearish=valid.filter(x=>x==="BAJISTA").length;
+const mixed=trends.filter(x=>x==="MIXTA").length;
+let status="CONFLUENCIA MIXTA";
+let description="Las temporalidades muestran señales mixtas o falta de dirección común. Espera nuevas confirmaciones.";
+let alignment=valid.length===3&&bullish===3||valid.length===3&&bearish===3?100:
+valid.length===2&&mixed===1?67:valid.length===1?33:0;
 
-const status=$("confluenceStatus");
-const description=$("confluenceDescription");
-const meter=$("confluenceMeter").querySelectorAll("span");
-
-meter.forEach(el=>el.classList.remove("active"));
-
-if(trends.some(t=>t==="PENDIENTE")){
-status.textContent="DATOS INCOMPLETOS";
-status.className="confluence-status waiting";
-description.textContent="No se recibieron las tres tendencias. No es posible determinar la confluencia completa.";
-return;
+if(trends.every(x=>x==="PENDIENTE")){
+status="DATOS INCOMPLETOS";
+description="No hay tendencias disponibles para comparar.";
+}else if(valid.length===3&&bullish===3){
+status="CONFLUENCIA ALCISTA";
+description="Las tres temporalidades presentan dirección alcista. La alineación no sustituye las confirmaciones de entrada.";
+}else if(valid.length===3&&bearish===3){
+status="CONFLUENCIA BAJISTA";
+description="Las tres temporalidades presentan dirección bajista. La alineación no sustituye las confirmaciones de entrada.";
+}else if(bullish>0&&bearish>0){
+status="CONFLICTO DE TENDENCIAS";
+description="Hay temporalidades con direcciones opuestas. El mercado no presenta alineación suficiente.";
+}else if(mixed>0){
+status="CONFLUENCIA MIXTA";
+description="Una o más temporalidades no tienen dirección definida. Espera mayor claridad.";
+}else{
+status="DATOS INCOMPLETOS";
+description="Faltan datos para evaluar la alineación.";
+}
+setText("confluenceStatus",status);
+setText("confluenceDescription",description);
+$("confluenceMeter").style.width=alignment+"%";
+return {status,alignment,trends};
 }
 
-const bullish=trends.filter(t=>t==="ALCISTA").length;
-const bearish=trends.filter(t=>t==="BAJISTA").length;
-const mixed=trends.filter(t=>t==="MIXTA").length;
+function resetQuality(){
+$("qualityOrb").className="quality-orb";
+setText("qualityOrb","◈");
+$("qualityTitle").className="quality-title";
+setText("qualityTitle","ESPERANDO ANÁLISIS");
+setText("qualityDescription","Ejecuta un análisis para evaluar la calidad de las condiciones técnicas.");
+setText("qualityChecks","—");
+setText("qualityAlignment","—");
+setText("qualityDecision","—");
+$("qualityBlockers").innerHTML='<div class="quality-blocker">Los bloqueos y condiciones pendientes aparecerán después del análisis.</div>';
+}
 
-if(bullish===3){
-status.textContent="CONFLUENCIA ALCISTA";
-status.className="confluence-status aligned-up";
-description.textContent="Las tres temporalidades están alineadas al alza. Existe coincidencia direccional entre 1m, 5m y 15m. Aun así, se necesitan las confirmaciones de entrada.";
-meter.forEach(el=>el.classList.add("active"));
-}else if(bearish===3){
-status.textContent="CONFLUENCIA BAJISTA";
-status.className="confluence-status aligned-down";
-description.textContent="Las tres temporalidades están alineadas a la baja. Existe coincidencia direccional entre 1m, 5m y 15m. Aun así, se necesitan las confirmaciones de entrada.";
-meter.forEach(el=>el.classList.add("active"));
-}else if(bullish>0&&bearish>0){
-status.textContent="CONFLICTO DE TENDENCIAS";
-status.className="confluence-status conflict";
-description.textContent="Hay temporalidades alcistas y bajistas al mismo tiempo. El mercado presenta contradicción direccional; conviene esperar una mayor sincronización.";
-const strength=Math.max(bullish,bearish);
-for(let i=0;i<strength;i++)meter[i].classList.add("active");
+function renderQuality(data,confluence,signal){
+const checklist=data.entryChecklist||{};
+const confidence=data.confidence||{};
+const checks=Array.isArray(checklist.checks)?checklist.checks:[];
+const total=Number(checklist.total??confidence.total??checks.length);
+const confirmed=Number(checklist.confirmed??confidence.confirmed??checks.filter(x=>x.ok).length);
+const pending=checks.filter(x=>!x.ok);
+const allChecks=total>0&&confirmed===total&&pending.length===0;
+const direction=String(checklist.directionEvaluated||confidence.directionEvaluated||"").toUpperCase();
+const validSignal=signal==="CALL"||signal==="PUT";
+const dataReady=data.success===true&&checks.length>0&&confluence.trends.every(x=>x!=="PENDIENTE");
+const score=Number(confidence.score);
+let status,description,style,icon;
+
+if(!dataReady){
+status="DATOS INSUFICIENTES";
+description="No se recibieron todos los datos necesarios para evaluar la calidad de la señal.";
+style="bad";icon="!";
+}else if(validSignal&&allChecks&&direction===signal){
+status="CONFIRMADA";
+description="El motor reporta una señal y todos los criterios de entrada están cumplidos. Verifica el mercado antes de tomar cualquier decisión.";
+style="good";icon="✓";
+}else if(Number.isFinite(score)&&score>=60&&pending.length<=3){
+status="EN OBSERVACIÓN";
+description="Hay condiciones técnicas favorables, pero todavía faltan confirmaciones. No se considera una entrada confirmada.";
+style="watch";icon="◉";
 }else{
-status.textContent="CONFLUENCIA MIXTA";
-status.className="confluence-status mixed";
-description.textContent=mixed===3
-?"Las tres temporalidades muestran una condición mixta. No existe una dirección dominante clara."
-:"Las temporalidades no están completamente alineadas. Hay señales mixtas o falta de dirección común; espera nuevas confirmaciones.";
-const strength=Math.max(bullish,bearish);
-for(let i=0;i<strength;i++)meter[i].classList.add("active");
+status="INSUFICIENTE";
+description="Las condiciones actuales no reúnen suficientes confirmaciones técnicas. La decisión del sistema es esperar.";
+style="bad";icon="!";
+}
+
+$("qualityOrb").className="quality-orb "+style;
+setText("qualityOrb",icon);
+$("qualityTitle").className="quality-title "+style;
+setText("qualityTitle",status);
+setText("qualityDescription",description);
+setText("qualityChecks",total>0?confirmed+"/"+total:"—");
+setText("qualityAlignment",confluence.status.replace("CONFLUENCIA ","").replace("CONFLICTO DE TENDENCIAS","CONFLICTO"));
+setText("qualityDecision",validSignal&&allChecks&&direction===signal?signal:"ESPERAR");
+
+const blockers=$("qualityBlockers");
+blockers.innerHTML="";
+if(pending.length){
+pending.forEach(item=>{
+const row=document.createElement("div");
+row.className="quality-blocker";
+const strong=document.createElement("strong");
+strong.textContent="PENDIENTE";
+const label=document.createElement("span");
+label.textContent=item.name||"Condición técnica pendiente";
+row.append(strong,label);
+blockers.appendChild(row);
+});
+}else if(!dataReady){
+const row=document.createElement("div");
+row.className="quality-blocker";
+row.textContent="No hay suficientes datos para identificar los bloqueos.";
+blockers.appendChild(row);
+}else if(validSignal&&allChecks&&direction===signal){
+const row=document.createElement("div");
+row.className="quality-blocker";
+row.textContent="✓ Todos los criterios técnicos reportados por el motor están cumplidos.";
+blockers.appendChild(row);
+}else{
+const row=document.createElement("div");
+row.className="quality-blocker";
+row.textContent="No se identificaron criterios pendientes en la lista recibida, pero el motor no reportó una señal confirmada.";
+blockers.appendChild(row);
 }
 }
 
@@ -603,61 +637,48 @@ setText("freshMessage","Esperando consulta de mercado.");
 setText("durationMessage","");
 setText("decisionChip","◈ SISTEMA EN ESPERA");
 resetConfluence();
+resetQuality();
 }
 
 function renderIntelligence(data){
 const confidence=data.confidence||{};
 const score=Number(confidence.score);
-
 if(Number.isFinite(score)){
 setText("confidenceScore",score);
 $("confidenceFill").style.width=Math.max(0,Math.min(100,score))+"%";
-setText("confidenceCaption",
-`${confidence.confirmed??0} de ${confidence.total??0} criterios cumplidos para ${confidence.directionEvaluated||"el escenario evaluado"}.`
-);
+setText("confidenceCaption",`${confidence.confirmed??0} de ${confidence.total??0} criterios cumplidos para ${confidence.directionEvaluated||"el escenario evaluado"}.`);
 }
-
 const direction=String(data.entryChecklist?.directionEvaluated||confidence.directionEvaluated||"SIN DEFINIR").toUpperCase();
 const scenario=$("scenario");
 scenario.textContent=direction;
 scenario.className="scenario-value "+(direction==="CALL"?"call":direction==="PUT"?"put":"wait");
-
 setText("scenarioDescription",
 direction==="CALL"?"El motor está evaluando un escenario alcista (CALL).":
 direction==="PUT"?"El motor está evaluando un escenario bajista (PUT).":
 "No hay un escenario direccional definido."
 );
-
 const status=String(data.rsiStatus||"NORMAL").toUpperCase();
 const statusEl=$("rsiStatus");
-statusEl.textContent=status;
-statusEl.className="rsi-status";
+statusEl.textContent=status;statusEl.className="rsi-status";
 if(status==="SOBRECOMPRA")statusEl.classList.add("overbought");
 if(status==="SOBREVENTA")statusEl.classList.add("oversold");
-
 setText("rsiReading",number(data.indicators?.RSI));
 setText("rsiAlert",data.rsiAlert||"Sin alerta RSI disponible.");
 
 const checklist=data.entryChecklist||{};
 const checks=Array.isArray(checklist.checks)?checklist.checks:[];
-const list=$("checkList");
-list.innerHTML="";
-
+const list=$("checkList");list.innerHTML="";
 if(checks.length){
 checks.forEach(item=>{
 const row=document.createElement("div");
 row.className="check-item "+(item.ok?"ok":"pending");
 const icon=document.createElement("span");
-icon.className="check-icon";
-icon.textContent=item.ok?"✓":"○";
+icon.className="check-icon";icon.textContent=item.ok?"✓":"○";
 const label=document.createElement("span");
 label.textContent=item.name||"Condición técnica";
-row.append(icon,label);
-list.appendChild(row);
+row.append(icon,label);list.appendChild(row);
 });
-setText("checkSummary",
-`${checklist.confirmed??0} de ${checklist.total??checks.length} criterios · Escenario evaluado: ${direction}`
-);
+setText("checkSummary",`${checklist.confirmed??0} de ${checklist.total??checks.length} criterios · Escenario evaluado: ${direction}`);
 }else{
 const row=document.createElement("div");
 row.className="check-item pending";
@@ -671,14 +692,12 @@ async function analyze(){
 if(busy)return;
 busy=true;
 const btn=$("analyzeBtn");
-btn.disabled=true;
-btn.textContent="ANALIZANDO MERCADO...";
+btn.disabled=true;btn.textContent="ANALIZANDO MERCADO...";
 showError("");
 
 const symbol=$("symbol").value;
 const interval=$("interval").value;
 const duration=$("duration").value;
-
 $("chartAsset").textContent=symbol+" · "+interval.toUpperCase();
 $("signal").textContent="ANALIZANDO";
 $("signal").className="signal";
@@ -690,12 +709,10 @@ resetResults();
 try{
 const params=new URLSearchParams({symbol,interval});
 const analysisParams=new URLSearchParams({symbol,interval,duration});
-
 const [candleResponse,analysisResponse]=await Promise.all([
 fetch("/api/candles?"+params.toString(),{cache:"no-store"}),
 fetch("/api/analyze?"+analysisParams.toString(),{cache:"no-store"})
 ]);
-
 const candlesData=await candleResponse.json();
 const data=await analysisResponse.json();
 
@@ -703,44 +720,30 @@ if(!candleResponse.ok||candlesData.success===false)
 throw new Error(candlesData.error||"No se pudieron cargar las velas.");
 if(!analysisResponse.ok||data.success===false)
 throw new Error(data.error||"No se pudo completar el análisis.");
-
 if(!Array.isArray(candlesData.candles)||!candlesData.candles.length)
 throw new Error("Binance no devolvió velas para este activo.");
 
 const candles=candlesData.candles
 .filter(c=>Number.isFinite(Number(c.time)))
-.map(c=>({
-time:Number(c.time),
-open:Number(c.open),
-high:Number(c.high),
-low:Number(c.low),
-close:Number(c.close)
-}))
+.map(c=>({time:Number(c.time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)}))
 .filter(c=>[c.open,c.high,c.low,c.close].every(Number.isFinite));
-
 if(!candles.length)throw new Error("No hay velas válidas para mostrar.");
 
-if(candleSeries){
-candleSeries.setData(candles);
-chart.timeScale().fitContent();
-}
+if(candleSeries){candleSeries.setData(candles);chart.timeScale().fitContent();}
 
 const signal=String(data.signal||"ESPERAR").toUpperCase();
 const signalEl=$("signal");
-signalEl.textContent=signal;
-signalEl.className="signal";
+signalEl.textContent=signal;signalEl.className="signal";
 if(signal==="CALL")signalEl.classList.add("call");
 else if(signal==="PUT")signalEl.classList.add("put");
 
 setText("entry",data.entry||"SIN CONFIRMACIÓN");
 setText("reason",data.reason||"Análisis recibido.");
-
 const confirmed=signal==="CALL"||signal==="PUT";
 setText("decisionChip",confirmed?"✦ CONDICIONES CONFIRMADAS":"◈ FALTAN CONFIRMACIONES");
 
 const ind=data.indicators||{};
 const levels=data.levels||{};
-
 setText("rsi",number(ind.RSI));
 setText("ema9",number(ind.EMA9));
 setText("ema21",number(ind.EMA21));
@@ -755,22 +758,20 @@ setTrend("tf1",mt["1m"]?.trend);
 setTrend("tf5",mt["5m"]?.trend);
 setTrend("tf15",mt["15m"]?.trend);
 
-/* Actualiza el nuevo panel de confluencia */
-renderConfluence(mt);
+const confluence=renderConfluence(mt);
+renderIntelligence(data);
+renderQuality(data,confluence,signal);
 
 const freshness=data.dataFreshness||{};
 setText("fresh1",ageText(freshness["1m"]));
 setText("fresh5",ageText(freshness["5m"]));
 setText("fresh15",ageText(freshness["15m"]));
-
 setText("freshMessage",
 data.allDataFresh===true
 ?"✓ Datos recientes en las tres temporalidades."
 :"⚠ No todas las temporalidades tienen datos recientes. Revisa el estado antes de considerar una señal."
 );
 setText("durationMessage",data.durationAssessment||("Duración seleccionada: "+duration+" minuto(s)."));
-
-renderIntelligence(data);
 showError("Consulta completada · Binance · "+candles.length+" velas");
 
 }catch(error){
@@ -779,6 +780,8 @@ $("signal").className="signal put";
 $("entry").textContent="ANÁLISIS NO DISPONIBLE";
 $("reason").textContent=error.message||"Ocurrió un error consultando el mercado.";
 setText("decisionChip","◈ CONSULTA INTERRUMPIDA");
+resetConfluence();
+resetQuality();
 showError("No se pudo completar la consulta. Intenta nuevamente.");
 }finally{
 busy=false;
