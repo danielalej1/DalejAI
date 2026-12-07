@@ -17,6 +17,14 @@ const INTERVAL_ALIASES = {
 
 const DURATION_OPTIONS = [1, 2, 3, 5];
 
+// Tolerancias para velas cerradas.
+// Se añade margen para no rechazar velas recientes por unos segundos.
+const FRESHNESS_LIMITS = {
+  "1m": 75,
+  "5m": 360,
+  "15m": 960
+};
+
 function ema(values, period) {
   if (values.length < period) return null;
 
@@ -73,8 +81,13 @@ function calculateATR(candles, period = 14) {
 }
 
 function calculateMACD(values) {
+  if (values.length < 35) {
+    throw new Error("No hay suficientes datos para calcular MACD.");
+  }
+
   const fast = [];
   const slow = [];
+
   const multiplierFast = 2 / 10;
   const multiplierSlow = 2 / 27;
 
@@ -114,10 +127,12 @@ function calculateMACD(values) {
 
 function getTrend(candles) {
   const closes = candles.map(c => c.close);
+
   const fastEMA = ema(closes, 9);
   const slowEMA = ema(closes, 21);
   const rsi = calculateRSI(closes);
   const macd = calculateMACD(closes);
+
   const last = candles[candles.length - 1];
 
   const bullish =
@@ -169,7 +184,9 @@ async function getCandles(symbol, interval) {
   const response = await fetch(url);
 
   if (!response.ok) {
-    throw new Error(`Binance respondió con error HTTP ${response.status} para ${interval}.`);
+    throw new Error(
+      `Binance respondió con error HTTP ${response.status} para ${interval}.`
+    );
   }
 
   const data = await response.json();
@@ -178,7 +195,7 @@ async function getCandles(symbol, interval) {
     throw new Error(`No hay suficientes velas para ${interval}.`);
   }
 
-  return data.map(k => ({
+  const candles = data.map(k => ({
     time: Math.floor(k[0] / 1000),
     open: Number(k[1]),
     high: Number(k[2]),
@@ -187,21 +204,40 @@ async function getCandles(symbol, interval) {
     volume: Number(k[5]),
     closeTime: Number(k[6]),
     isClosed: Number(k[6]) < Date.now()
-  })).filter(c => c.isClosed);
+  })).filter(c =>
+    c.isClosed &&
+    Number.isFinite(c.open) &&
+    Number.isFinite(c.high) &&
+    Number.isFinite(c.low) &&
+    Number.isFinite(c.close) &&
+    c.high >= c.low
+  );
+
+  if (candles.length < 35) {
+    throw new Error(`No hay suficientes velas cerradas para ${interval}.`);
+  }
+
+  return candles;
 }
 
 function candleAge(candle) {
-  return Math.max(0, Math.floor((Date.now() - candle.closeTime) / 1000));
+  return Math.max(
+    0,
+    Math.floor((Date.now() - candle.closeTime) / 1000)
+  );
 }
 
 function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
   const bullish = direction === "CALL";
 
   const trend = bullish ? "ALCISTA" : "BAJISTA";
+  const oppositeTrend = bullish ? "BAJISTA" : "ALCISTA";
+
   const score1 = bullish ? a1.bullish : a1.bearish;
 
   const last = a1.last;
   const previousClose = a1.previousClose;
+
   const candleConfirmed = bullish
     ? last.close > last.open && last.close > previousClose
     : last.close < last.open && last.close < previousClose;
@@ -210,21 +246,86 @@ function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
     ? levels.resistance - last.close
     : last.close - levels.support;
 
-  const enoughRoom = roomToLevel > 0 &&
+  const enoughRoom =
+    roomToLevel > 0 &&
     roomToLevel >= Math.max(a1.atr * 0.35, last.close * 0.0001);
 
   const checks = [
-    { name: `Tendencia de 15 minutos ${bullish ? "alcista" : "bajista"}`, ok: a15.trend === trend },
-    { name: `Tendencia de 5 minutos ${bullish ? "alcista" : "bajista"}`, ok: a5.trend === trend },
-    { name: `Fuerza ${bullish ? "alcista" : "bajista"} en 1 minuto`, ok: score1 >= 4 },
-    { name: `Vela de confirmación ${bullish ? "alcista" : "bajista"}`, ok: candleConfirmed },
-    { name: "Espacio disponible hasta el nivel contrario", ok: enoughRoom },
-    { name: "Datos recientes en las tres temporalidades", ok: allDataFresh },
-    { name: "Última vela de 1 minuto reciente", ok: ages["1m"] <= 15 },
-    { name: `MACD con impulso ${bullish ? "positivo" : "negativo"}`, ok: bullish ? a1.macd.histogram > 0 : a1.macd.histogram < 0 }
+    {
+      name: `Tendencia de 15 minutos ${bullish ? "alcista" : "bajista"}`,
+      ok: a15.trend === trend
+    },
+    {
+      name: `Tendencia de 5 minutos ${bullish ? "alcista" : "bajista"}`,
+      ok: a5.trend === trend
+    },
+    {
+      name: `Fuerza ${bullish ? "alcista" : "bajista"} en 1 minuto`,
+      ok: score1 >= 4
+    },
+    {
+      name: `Vela de confirmación ${bullish ? "alcista" : "bajista"}`,
+      ok: candleConfirmed
+    },
+    {
+      name: "Espacio disponible hasta el nivel contrario",
+      ok: enoughRoom
+    },
+    {
+      name: "Datos recientes en las tres temporalidades",
+      ok: allDataFresh
+    },
+    {
+      name: "Última vela cerrada de 1 minuto reciente",
+      ok: ages["1m"] <= FRESHNESS_LIMITS["1m"]
+    },
+    {
+      name: `MACD con impulso ${bullish ? "positivo" : "negativo"}`,
+      ok: bullish
+        ? a1.macd.histogram > 0
+        : a1.macd.histogram < 0
+    }
   ];
 
   const confirmed = checks.filter(c => c.ok).length;
+
+  const higherTimeframesAligned =
+    a5.trend === trend &&
+    a15.trend === trend;
+
+  const higherTimeframesOpposed =
+    a5.trend === oppositeTrend &&
+    a15.trend === oppositeTrend;
+
+  const shortTermOpposed = a1.trend === oppositeTrend;
+
+  let state = "ESPERAR";
+  let stateTitle = "ESPERAR";
+  let explanation = "No hay suficientes condiciones para validar el escenario.";
+
+  if (confirmed === checks.length) {
+    state = "CONFIRMADA";
+    stateTitle = "ENTRADA CONFIRMADA";
+    explanation = "Se cumplen todas las confirmaciones técnicas del escenario.";
+  } else if (
+    higherTimeframesOpposed ||
+    ((a5.trend === oppositeTrend || a15.trend === oppositeTrend) &&
+      shortTermOpposed)
+  ) {
+    state = "INVALIDADA";
+    stateTitle = "ESCENARIO INVALIDADO";
+    explanation =
+      "Las tendencias presentan contradicción suficiente para descartar este escenario.";
+  } else if (
+    higherTimeframesAligned &&
+    score1 >= 3 &&
+    confirmed >= 5
+  ) {
+    state = "FORMACION";
+    stateTitle = "SEÑAL EN FORMACIÓN";
+    explanation =
+      "Las temporalidades superiores están alineadas, pero todavía faltan confirmaciones para autorizar una entrada.";
+  }
 
   return {
     direction,
@@ -232,7 +333,10 @@ function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
     total: checks.length,
     checks,
     pending: checks.filter(c => !c.ok).map(c => c.name),
-    ready: confirmed === checks.length
+    ready: confirmed === checks.length,
+    state,
+    stateTitle,
+    explanation
   };
 }
 
@@ -253,9 +357,14 @@ export default async function handler(req, res) {
   }
 
   try {
-    const symbol = String(req.query.symbol || "BTCUSDT").toUpperCase();
+    const symbol = String(
+      req.query.symbol || "BTCUSDT"
+    ).toUpperCase();
 
-    let interval = String(req.query.interval || "1m").toLowerCase();
+    let interval = String(
+      req.query.interval || "1m"
+    ).toLowerCase();
+
     interval = INTERVAL_ALIASES[interval] || interval;
 
     const duration = Number(req.query.duration || 1);
@@ -291,8 +400,11 @@ export default async function handler(req, res) {
     const a5 = getTrend(candles5);
     const a15 = getTrend(candles15);
 
-    const closes1 = candles1.map(c => c.close);
     const atr = calculateATR(candles1);
+
+    if (!Number.isFinite(atr) || atr <= 0) {
+      throw new Error("No se pudo calcular un ATR válido.");
+    }
 
     a1.atr = atr;
     a1.last = candles1[candles1.length - 1];
@@ -305,9 +417,9 @@ export default async function handler(req, res) {
     };
 
     const allDataFresh =
-      ages["1m"] <= 120 &&
-      ages["5m"] <= 600 &&
-      ages["15m"] <= 1800;
+      ages["1m"] <= FRESHNESS_LIMITS["1m"] &&
+      ages["5m"] <= FRESHNESS_LIMITS["5m"] &&
+      ages["15m"] <= FRESHNESS_LIMITS["15m"];
 
     const levels = getLevels(candles1);
 
@@ -327,11 +439,14 @@ export default async function handler(req, res) {
       selected = putSetup;
     }
 
-    const strongest = callSetup.confirmed >= putSetup.confirmed
-      ? callSetup
-      : putSetup;
+    const strongest =
+      callSetup.confirmed >= putSetup.confirmed
+        ? callSetup
+        : putSetup;
 
     const signal = selected ? selected.direction : "ESPERAR";
+
+    const selectedSetup = selected || strongest;
 
     const confidenceScore = Math.round(
       strongest.confirmed / strongest.total * 100
@@ -351,20 +466,22 @@ export default async function handler(req, res) {
         ? "RSI bajo. Precaución ante posibles rebotes."
         : "RSI dentro de su rango habitual.";
 
-    const selectedSetup = selected || strongest;
-
     const reason = selected
       ? `Las ocho condiciones técnicas están confirmadas para ${selected.direction}.`
-      : `Faltan ${selectedSetup.pending.length} confirmaciones. ${selectedSetup.pending.join("; ")}.`;
+      : selectedSetup.state === "INVALIDADA"
+        ? selectedSetup.explanation
+        : `Faltan ${selectedSetup.pending.length} confirmaciones. ${selectedSetup.pending.join("; ")}.`;
 
     const confidenceLabel =
       confidenceScore >= 87 ? "FUERTE" :
       confidenceScore >= 62 ? "MODERADA" :
       "DÉBIL";
 
-    const priceDecimals = symbol.endsWith("USDT") && symbol.startsWith("BTC")
-      ? 2
-      : 8;
+    const priceDecimals = symbol === "BTCUSDT" ||
+      symbol === "ETHUSDT" ||
+      symbol === "BNBUSDT"
+        ? 2
+        : 8;
 
     const result = {
       success: true,
@@ -372,9 +489,20 @@ export default async function handler(req, res) {
       symbol,
       interval,
       duration,
+
       signal,
       entry: selected ? "ENTRADA CONFIRMADA" : "NO ENTRAR",
       reason,
+
+      setupStatus: {
+        state: selected ? "CONFIRMADA" : selectedSetup.state,
+        title: selected ? "ENTRADA CONFIRMADA" : selectedSetup.stateTitle,
+        direction: selectedSetup.direction,
+        explanation: selected
+          ? "Se cumplen todos los requisitos técnicos."
+          : selectedSetup.explanation,
+        pending: selectedSetup.pending
+      },
 
       confidence: {
         score: confidenceScore,
@@ -382,7 +510,8 @@ export default async function handler(req, res) {
         confirmed: strongest.confirmed,
         total: strongest.total,
         directionEvaluated: strongest.direction,
-        meaning: "Porcentaje de criterios técnicos cumplidos. No representa una probabilidad de ganancia."
+        meaning:
+          "Porcentaje de criterios técnicos cumplidos. No representa una probabilidad de ganancia."
       },
 
       rsiStatus,
@@ -393,7 +522,12 @@ export default async function handler(req, res) {
         confirmed: selectedSetup.confirmed,
         total: selectedSetup.total,
         pending: selectedSetup.pending,
-        checks: selectedSetup.checks
+        checks: selectedSetup.checks,
+        state: selected ? "CONFIRMADA" : selectedSetup.state,
+        stateTitle: selected ? "ENTRADA CONFIRMADA" : selectedSetup.stateTitle,
+        explanation: selected
+          ? "Se cumplen todos los requisitos técnicos."
+          : selectedSetup.explanation
       },
 
       scores: {
@@ -417,6 +551,7 @@ export default async function handler(req, res) {
       },
 
       dataFreshness: ages,
+      freshnessLimits: FRESHNESS_LIMITS,
       allDataFresh,
 
       durationAssessment:
