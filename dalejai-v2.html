@@ -1,0 +1,445 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DalejAI - Analizador</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:18px;background:#071321;color:#fff;font-family:Arial,sans-serif}
+h1{color:#35d6c5;margin-bottom:4px}
+.sub{color:#9aafc3;font-size:12px}
+.panel{background:#102238;border:1px solid #203d55;border-radius:14px;padding:15px;margin:14px 0}
+label{display:block;color:#a9bfd0;font-size:13px;margin:12px 0 7px}
+select,button{width:100%;padding:13px;border-radius:9px;border:1px solid #31536c;background:#172f47;color:white;font-size:15px}
+button{background:#12a99c;border:0;font-weight:bold;margin-top:14px}
+button:disabled{opacity:.45}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.price{font-size:30px;color:#35d6c5;font-weight:bold;margin:8px 0}
+.status{font-size:13px;color:#35d6c5}
+.muted{color:#9aafc3;font-size:12px}
+.result{font-size:25px;font-weight:bold;margin:10px 0}
+.wait{color:#ffd166}
+.call{color:#35d6c5}
+.put{color:#ff7585}
+.market{padding:10px 0;border-bottom:1px solid #294258}
+.bar{height:7px;background:#263f55;border-radius:9px;overflow:hidden;margin-top:6px}
+.fill{height:100%;width:0;background:#35d6c5}
+canvas{width:100%;height:190px;background:#0a1b2b;border-radius:9px}
+.small{font-size:11px;color:#91a7b9;line-height:1.5}
+</style>
+</head>
+<body>
+
+<h1>DalejAI</h1>
+<div class="sub">ANALIZADOR DE MERCADOS · DERIV</div>
+
+<div class="panel">
+  <div id="connection" class="status">Conectando con Deriv...</div>
+  <div class="muted" id="feed">Esperando datos del mercado</div>
+</div>
+
+<div class="panel">
+  <h3>Modo de análisis</h3>
+  <select id="mode">
+    <option value="auto">Automático: buscar mejor oportunidad</option>
+    <option value="manual">Manual: elegir índice</option>
+  </select>
+
+  <label>Índice para analizar</label>
+  <select id="asset" disabled>
+    <option>Buscando índices...</option>
+  </select>
+
+  <div class="grid">
+    <div>
+      <label>Temporalidad del gráfico</label>
+      <select id="timeframe">
+        <option value="5">5 segundos</option>
+        <option value="15">15 segundos</option>
+        <option value="30" selected>30 segundos</option>
+        <option value="60">1 minuto</option>
+        <option value="120">2 minutos</option>
+        <option value="300">5 minutos</option>
+      </select>
+    </div>
+    <div>
+      <label>Duración de operación</label>
+      <select id="duration">
+        <option value="30">30 segundos</option>
+        <option value="60" selected>1 minuto</option>
+        <option value="120">2 minutos</option>
+        <option value="180">3 minutos</option>
+        <option value="300">5 minutos</option>
+      </select>
+    </div>
+  </div>
+
+  <button id="analyze" disabled>ANALIZAR MERCADO</button>
+</div>
+
+<div class="panel">
+  <h3>Mercados en directo</h3>
+  <div id="markets" class="muted">Buscando los cinco índices...</div>
+</div>
+
+<div class="panel">
+  <h3 id="chartTitle">Gráfico de precios</h3>
+  <canvas id="chart" width="700" height="250"></canvas>
+  <div class="muted" id="chartInfo">Esperando suficientes cotizaciones...</div>
+</div>
+
+<div class="panel">
+  <h3>Resultado del análisis</h3>
+  <div id="signal" class="result wait">ESPERANDO DATOS</div>
+  <div id="explanation" class="muted">
+    Se necesitan suficientes cotizaciones para analizar el mercado.
+  </div>
+  <div class="small" id="details"></div>
+</div>
+
+<div class="panel small">
+  <b>Importante:</b> las señales son estimaciones técnicas experimentales,
+  no predicciones seguras. El análisis usa cotizaciones recibidas desde
+  que se abre esta página. No ejecuta operaciones ni garantiza ganancias.
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const connection = $("connection");
+const feed = $("feed");
+const assetSelect = $("asset");
+const modeSelect = $("mode");
+const timeframeSelect = $("timeframe");
+const durationSelect = $("duration");
+const analyzeButton = $("analyze");
+
+const targets = [10,25,50,75,100];
+let socket;
+let assets = [];
+let histories = {};
+let candles = {};
+let lastTicks = {};
+let subscriptions = {};
+let selectedSymbol = null;
+
+function connect() {
+  socket = new WebSocket(
+    "wss://api.derivws.com/trading/v1/options/ws/public"
+  );
+
+  socket.onopen = () => {
+    connection.textContent = "Conectado a Deriv";
+    feed.textContent = "Solicitando mercados disponibles...";
+    socket.send(JSON.stringify({
+      active_symbols: "brief",
+      req_id: 1
+    }));
+  };
+
+  socket.onmessage = event => {
+    const data = JSON.parse(event.data);
+
+    if (data.error) {
+      feed.textContent = data.error.message;
+      return;
+    }
+
+    if (data.msg_type === "active_symbols") {
+      const list = data.active_symbols || [];
+
+      assets = targets.map(n => {
+        const wanted = "1HZ" + n + "V";
+        let found = list.find(m => m.symbol === wanted);
+
+        if (!found) {
+          found = list.find(m =>
+            new RegExp("Volatility\\s+" + n + "\\s*\\(1s\\)", "i")
+              .test(m.display_name || "")
+          );
+        }
+
+        if (!found) {
+          found = list.find(m =>
+            new RegExp("Volatility\\s+" + n + "\\b", "i")
+              .test(m.display_name || "")
+          );
+        }
+
+        return found ? {
+          symbol: found.symbol,
+          name: found.display_name || found.symbol,
+          number: n
+        } : null;
+      }).filter(Boolean);
+
+      if (!assets.length) {
+        connection.textContent = "No se encontraron índices";
+        return;
+      }
+
+      assets.forEach(a => {
+        histories[a.symbol] = [];
+        candles[a.symbol] = [];
+        socket.send(JSON.stringify({
+          ticks: a.symbol,
+          subscribe: 1,
+          req_id: 100 + a.number
+        }));
+      });
+
+      assetSelect.innerHTML = "";
+      assets.forEach(a => {
+        const option = document.createElement("option");
+        option.value = a.symbol;
+        option.textContent = a.name;
+        assetSelect.appendChild(option);
+      });
+
+      selectedSymbol = assets[0].symbol;
+      assetSelect.value = selectedSymbol;
+      assetSelect.disabled = false;
+      analyzeButton.disabled = false;
+      updateMarkets();
+      updateChart();
+      feed.textContent = assets.length + " índices encontrados. Recibiendo cotizaciones.";
+    }
+
+    if (data.msg_type === "tick" && data.tick) {
+      const symbol = data.tick.symbol;
+      if (!histories[symbol]) return;
+
+      const point = {
+        price: Number(data.tick.quote),
+        time: Number(data.tick.epoch)
+      };
+
+      if (!Number.isFinite(point.price)) return;
+
+      histories[symbol].push(point);
+      if (histories[symbol].length > 3000) {
+        histories[symbol].shift();
+      }
+
+      buildCandle(symbol, point);
+      lastTicks[symbol] = point;
+
+      updateMarkets();
+
+      if (symbol === selectedSymbol) {
+        updateChart();
+      }
+    }
+  };
+
+  socket.onerror = () => {
+    connection.textContent = "Error de conexión con Deriv";
+  };
+
+  socket.onclose = () => {
+    connection.textContent = "Conexión cerrada. Recarga la página para reconectar.";
+    analyzeButton.disabled = true;
+  };
+}
+
+function buildCandle(symbol, point) {
+  const seconds = Number(timeframeSelect.value);
+  const bucket = Math.floor(point.time / seconds) * seconds;
+  const list = candles[symbol];
+  let current = list[list.length - 1];
+
+  if (!current || current.time !== bucket) {
+    current = {
+      time: bucket,
+      open: point.price,
+      high: point.price,
+      low: point.price,
+      close: point.price
+    };
+    list.push(current);
+  } else {
+    current.high = Math.max(current.high, point.price);
+    current.low = Math.min(current.low, point.price);
+    current.close = point.price;
+  }
+
+  if (list.length > 300) list.shift();
+}
+
+function rebuildCandles(symbol) {
+  candles[symbol] = [];
+  (histories[symbol] || []).forEach(p => buildCandle(symbol, p));
+}
+
+function updateMarkets() {
+  $("markets").innerHTML = assets.map(a => {
+    const tick = lastTicks[a.symbol];
+    return `
+      <div class="market">
+        <b>${a.name}</b><br>
+        <span class="muted">${tick ? tick.price : "Esperando precio..."}</span>
+      </div>`;
+  }).join("");
+}
+
+function updateChart() {
+  if (!selectedSymbol) return;
+  const a = assets.find(x => x.symbol === selectedSymbol);
+  if (!a) return;
+
+  const list = candles[selectedSymbol] || [];
+  $("chartTitle").textContent = a.name;
+  $("chartInfo").textContent =
+    list.length + " velas formadas · Temporalidad " +
+    timeframeSelect.options[timeframeSelect.selectedIndex].text;
+
+  drawChart(list);
+}
+
+function drawChart(list) {
+  const canvas = $("chart");
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0,0,w,h);
+
+  if (!list.length) {
+    ctx.fillStyle = "#91a7b9";
+    ctx.fillText("Esperando cotizaciones...", 20, 30);
+    return;
+  }
+
+  const shown = list.slice(-45);
+  const min = Math.min(...shown.map(c => c.low));
+  const max = Math.max(...shown.map(c => c.high));
+  const range = max - min || 1;
+  const y = p => h - 15 - ((p-min)/range)*(h-30);
+  const step = w / shown.length;
+
+  shown.forEach((c,i) => {
+    const x = i*step + step/2;
+    const up = c.close >= c.open;
+    ctx.strokeStyle = up ? "#35d6c5" : "#ff7585";
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath();
+    ctx.moveTo(x,y(c.high));
+    ctx.lineTo(x,y(c.low));
+    ctx.stroke();
+
+    const top = Math.min(y(c.open),y(c.close));
+    const height = Math.max(2,Math.abs(y(c.open)-y(c.close)));
+    ctx.fillRect(x-step*.25,top,step*.5,height);
+  });
+}
+
+function analyzeSymbol(symbol) {
+  const list = candles[symbol] || [];
+  if (list.length < 20) {
+    return {
+      signal: "ESPERAR",
+      score: 0,
+      reason: "Todavía necesitamos al menos 20 velas completas o en formación."
+    };
+  }
+
+  const closes = list.map(c => c.close);
+  const recent = closes.slice(-20);
+  const fast = average(recent.slice(-5));
+  const slow = average(recent.slice(-20));
+  const previous = average(recent.slice(0,10));
+  const momentum = (recent[recent.length-1] - recent[recent.length-6]) /
+    recent[recent.length-6] * 100;
+
+  let up = fast > slow && slow > previous && momentum > 0;
+  let down = fast < slow && slow < previous && momentum < 0;
+
+  if (up) {
+    return {
+      signal: "CALL",
+      score: 3,
+      reason: "Media reciente por encima de la media lenta y momentum positivo."
+    };
+  }
+
+  if (down) {
+    return {
+      signal: "PUT",
+      score: 3,
+      reason: "Media reciente por debajo de la media lenta y momentum negativo."
+    };
+  }
+
+  return {
+    signal: "ESPERAR",
+    score: 0,
+    reason: "No hay alineación suficiente entre tendencia y momentum."
+  };
+}
+
+function average(values) {
+  return values.reduce((a,b)=>a+b,0)/values.length;
+}
+
+function runAnalysis() {
+  const mode = modeSelect.value;
+  const duration = durationSelect.options[durationSelect.selectedIndex].text;
+
+  let candidates = mode === "auto"
+    ? assets
+    : assets.filter(a => a.symbol === assetSelect.value);
+
+  let results = candidates.map(a => ({
+    asset: a,
+    result: analyzeSymbol(a.symbol)
+  }));
+
+  results.sort((a,b) => b.result.score - a.result.score);
+
+  const best = results[0];
+
+  if (!best || best.result.signal === "ESPERAR") {
+    $("signal").textContent = "ESPERAR";
+    $("signal").className = "result wait";
+    $("explanation").textContent =
+      "No encontramos una oportunidad con las condiciones básicas de este análisis.";
+    $("details").textContent =
+      "Mercados revisados: " + candidates.length +
+      ". Duración seleccionada: " + duration + ".";
+    return;
+  }
+
+  selectedSymbol = best.asset.symbol;
+  assetSelect.value = selectedSymbol;
+  updateChart();
+
+  $("signal").textContent = best.result.signal;
+  $("signal").className =
+    "result " + (best.result.signal === "CALL" ? "call" : "put");
+  $("explanation").textContent = best.result.reason;
+  $("details").textContent =
+    "Activo: " + best.asset.name +
+    " · Duración elegida: " + duration +
+    " · Resultado basado en medias y momentum, no en una probabilidad validada.";
+}
+
+modeSelect.addEventListener("change", () => {
+  assetSelect.disabled = modeSelect.value === "auto" || !assets.length;
+});
+
+assetSelect.addEventListener("change", () => {
+  selectedSymbol = assetSelect.value;
+  updateChart();
+});
+
+timeframeSelect.addEventListener("change", () => {
+  assets.forEach(a => rebuildCandles(a.symbol));
+  updateChart();
+});
+
+analyzeButton.addEventListener("click", runAnalysis);
+
+connect();
+</script>
+</body>
+</html>
