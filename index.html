@@ -1,0 +1,111 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DalejAI Premium</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #090b12;
+      color: white;
+      font-family: Arial, sans-serif;
+      padding: 28px 20px;
+    }
+    .container {
+      max-width: 440px;
+      margin: auto;
+      text-align: center;
+    }
+    .logo {
+      font-size: 36px;
+      font-weight: 800;
+      margin-top: 55px;
+      letter-spacing: -2px;
+    }
+    .logo span { color: #8b6cff; }
+    .tag {
+      color: #9b9cac;
+      font-size: 12px;
+      letter-spacing: 3px;
+      margin-top: 12px;
+    }
+    .card {
+      margin-top: 55px;
+      padding: 30px 22px;
+      background: #141725;
+      border: 1px solid #292e43;
+      border-radius: 22px;
+    }
+    h1 { font-size: 25px; }
+    p {
+      color: #a6a9ba;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+    .price {
+      font-size: 38px;
+      font-weight: bold;
+      margin: 25px 0;
+    }
+    .price small {
+      font-size: 14px;
+      color: #999;
+    }
+    button {
+      width: 100%;
+      padding: 17px;
+      border: 0;
+      border-radius: 13px;
+      background: #8063ff;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+    }
+    .footer {
+      margin-top: 30px;
+      color: #696d80;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <div class="logo">Dalej<span>AI</span></div>
+    <div class="tag">INTELLIGENCE PREMIUM</div>
+
+    <section class="card">
+      <h1>Bienvenido a DalejAI</h1>
+      <p>
+        Tu espacio de inteligencia artificial.
+        Desbloquea una experiencia exclusiva
+        diseñada para ti.
+      </p>
+
+      <div class="price">$9.99 <small>/ mes</small></div>
+
+      <button id="subscribe">
+        DESCUBRIR PREMIUM
+      </button>
+    </section>
+
+    <div class="footer">
+      DALEJAI © 2026 · EXPERIENCIA PREMIUM
+    </div>
+  </main>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.ready();
+    tg.expand();
+
+    document.getElementById("subscribe").onclick = () => {
+      tg.showAlert("¡Bienvenido a DalejAI! Próximamente podrás activar tu suscripción.");
+    };
+  </script>
+</body>
+</html>
