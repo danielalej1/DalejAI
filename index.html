@@ -4,292 +4,211 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#080d18">
-  <title>DalejAI | Analizador de Mercados</title>
+  <title>DalejAI - Analizador de mercados</title>
+  <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
+    * { box-sizing: border-box; }
     body {
+      margin: 0;
+      padding: 20px;
       background: #080d18;
-      color: #f4f7ff;
+      color: #fff;
       font-family: Arial, sans-serif;
-      min-height: 100vh;
     }
-
-    .container {
-      width: 100%;
-      max-width: 1050px;
-      margin: auto;
-      padding: 22px 16px 40px;
-    }
-
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 28px;
-    }
-
-    .logo {
-      font-size: 25px;
-      font-weight: 800;
-      letter-spacing: -1px;
-    }
-
-    .logo span {
-      color: #36d6a5;
-    }
-
-    .status {
-      color: #36d6a5;
-      font-size: 12px;
-      background: #102c29;
-      border: 1px solid #205c4d;
-      border-radius: 20px;
-      padding: 8px 11px;
-    }
-
-    .intro {
-      margin-bottom: 25px;
-    }
-
-    .intro small {
-      color: #36d6a5;
-      letter-spacing: 2px;
-      font-size: 10px;
-    }
-
-    h1 {
-      font-size: 29px;
-      margin: 10px 0;
-    }
-
-    .intro p {
-      color: #8995aa;
-      font-size: 14px;
-      line-height: 1.5;
-    }
-
+    .container { max-width: 850px; margin: auto; }
+    header { text-align: center; margin-bottom: 25px; }
+    h1 { color: #38bdf8; margin-bottom: 5px; }
+    .subtitle { color: #94a3b8; font-size: 12px; letter-spacing: 2px; }
     .panel {
-      background: #111a2b;
-      border: 1px solid #25324a;
-      border-radius: 15px;
-      padding: 19px;
-      margin-bottom: 18px;
+      background: #111b2d;
+      border: 1px solid #26364f;
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
     }
-
-    .panel h2 {
-      font-size: 16px;
-      margin-bottom: 17px;
-    }
-
-    .fields {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 13px;
-    }
-
     label {
       display: block;
-      color: #9ba8bc;
-      font-size: 12px;
-      margin-bottom: 8px;
+      color: #aabbd2;
+      font-size: 13px;
+      margin: 12px 0 7px;
     }
-
-    select {
+    select, button {
       width: 100%;
-      padding: 13px 10px;
-      background: #0a1220;
-      border: 1px solid #30405b;
+      padding: 13px;
       border-radius: 9px;
+      border: 1px solid #334760;
+      background: #0b1424;
       color: white;
-      font-size: 14px;
-      outline: none;
-    }
-
-    button {
-      width: 100%;
-      margin-top: 20px;
-      padding: 16px;
-      border: 0;
-      border-radius: 10px;
-      background: #36d6a5;
-      color: #071711;
       font-size: 15px;
-      font-weight: 800;
-      cursor: pointer;
     }
-
-    button:active {
-      transform: scale(.99);
+    button {
+      background: #0284c7;
+      border: 0;
+      font-weight: bold;
+      margin-top: 16px;
     }
-
+    button:disabled { opacity: .5; }
+    #chart {
+      width: 100%;
+      height: 350px;
+    }
+    .status {
+      color: #94a3b8;
+      font-size: 13px;
+      margin-top: 12px;
+      text-align: center;
+    }
     .result {
       text-align: center;
-      padding: 25px 15px;
-      border-radius: 12px;
-      background: #0a1220;
-      border: 1px solid #25324a;
+      font-size: 22px;
+      font-weight: bold;
+      padding: 18px;
+      color: #facc15;
     }
-
-    .result small {
-      color: #8b9ab0;
-      letter-spacing: 1px;
-    }
-
-    .signal {
-      font-size: 35px;
-      font-weight: 900;
-      margin: 15px 0;
-      color: #f6c85f;
-    }
-
-    .description {
-      color: #9ba8bc;
-      font-size: 13px;
-      line-height: 1.5;
-    }
-
-    .chart-placeholder {
-      height: 190px;
-      border-radius: 10px;
-      background:
-        linear-gradient(180deg, transparent, #122b2b),
-        repeating-linear-gradient(
-          0deg,
-          transparent,
-          transparent 37px,
-          #25324a 38px
-        );
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #8290a7;
-      font-size: 13px;
+    .small {
+      color: #8293aa;
+      font-size: 12px;
       text-align: center;
-      padding: 15px;
-    }
-
-    .footer {
-      text-align: center;
-      color: #66738a;
-      font-size: 11px;
-      margin-top: 25px;
-      line-height: 1.6;
-    }
-
-    @media (max-width: 600px) {
-      .fields {
-        grid-template-columns: 1fr;
-      }
-
-      h1 {
-        font-size: 25px;
-      }
     }
   </style>
 </head>
-
 <body>
   <main class="container">
-
     <header>
-      <div class="logo">Dalej<span>AI</span></div>
-      <div class="status">● SISTEMA INICIADO</div>
+      <h1>DalejAI</h1>
+      <div class="subtitle">ANALIZADOR DE MERCADOS BINARIOS</div>
     </header>
 
-    <section class="intro">
-      <small>INTELIGENCIA DE MERCADOS</small>
-      <h1>Analizador de Mercados</h1>
-      <p>
-        Analiza las condiciones del mercado y consulta
-        las señales técnicas antes de tomar una decisión.
-      </p>
+    <section class="panel">
+      <label for="symbol">Activo</label>
+      <select id="symbol">
+        <option>EUR/USD</option>
+        <option>GBP/USD</option>
+        <option>USD/JPY</option>
+        <option>AUD/USD</option>
+        <option>USD/CAD</option>
+        <option>EUR/GBP</option>
+      </select>
+
+      <label for="interval">Temporalidad del gráfico</label>
+      <select id="interval">
+        <option value="1min">1 minuto</option>
+        <option value="5min">5 minutos</option>
+        <option value="15min">15 minutos</option>
+      </select>
+
+      <button id="loadButton" onclick="loadMarket()">CARGAR MERCADO</button>
+      <div id="status" class="status">Esperando conexión...</div>
     </section>
 
     <section class="panel">
-      <h2>Configuración del análisis</h2>
-
-      <div class="fields">
-        <div>
-          <label for="asset">Activo</label>
-          <select id="asset">
-            <option value="EUR/USD">EUR/USD</option>
-            <option value="GBP/USD">GBP/USD</option>
-            <option value="USD/JPY">USD/JPY</option>
-            <option value="AUD/USD">AUD/USD</option>
-            <option value="USD/CAD">USD/CAD</option>
-            <option value="EUR/GBP">EUR/GBP</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="interval">Temporalidad</label>
-          <select id="interval">
-            <option value="1min">1 minuto</option>
-            <option value="5min">5 minutos</option>
-            <option value="15min">15 minutos</option>
-          </select>
-        </div>
-
-        <div>
-          <label for="duration">Duración de operación</label>
-          <select id="duration">
-            <option value="1">1 minuto</option>
-            <option value="2">2 minutos</option>
-            <option value="3">3 minutos</option>
-            <option value="5">5 minutos</option>
-          </select>
-        </div>
-      </div>
-
-      <button id="analyze">ANALIZAR MERCADO</button>
+      <h3>Gráfico de precios</h3>
+      <div id="chart"></div>
+      <div id="updated" class="small">Sin datos cargados</div>
     </section>
 
     <section class="panel">
-      <h2>Gráfico de precios</h2>
-      <div class="chart-placeholder">
-        Gráfico pendiente de conexión con datos del mercado
+      <h3>Resultado del análisis</h3>
+      <div class="result">ESPERANDO</div>
+      <div class="small">
+        El análisis técnico se incorporará después de verificar los datos.
       </div>
     </section>
-
-    <section class="panel">
-      <h2>Resultado del análisis</h2>
-
-      <div class="result">
-        <small>SEÑAL DEL MERCADO</small>
-        <div class="signal" id="signal">ESPERANDO</div>
-        <p class="description" id="description">
-          Selecciona un activo y pulsa analizar para comenzar.
-        </p>
-      </div>
-    </section>
-
-    <div class="footer">
-      DALEJAI · SISTEMA DE ANÁLISIS TÉCNICO<br>
-      Las señales no garantizan resultados ni beneficios.
-    </div>
-
   </main>
 
   <script>
-    const button = document.getElementById("analyze");
-    const signal = document.getElementById("signal");
-    const description = document.getElementById("description");
+    const chartElement = document.getElementById("chart");
 
-    button.addEventListener("click", () => {
-      signal.textContent = "ESPERANDO";
-      signal.style.color = "#f6c85f";
-
-      description.textContent =
-        "La interfaz está preparada. El motor de análisis se conectará en el siguiente paso.";
+    const chart = LightweightCharts.createChart(chartElement, {
+      width: chartElement.clientWidth,
+      height: 350,
+      layout: {
+        background: { color: "#111b2d" },
+        textColor: "#cbd5e1"
+      },
+      grid: {
+        vertLines: { color: "#1e293b" },
+        horzLines: { color: "#1e293b" }
+      },
+      timeScale: {
+        timeVisible: true,
+        secondsVisible: false
+      },
+      rightPriceScale: {
+        borderColor: "#334155"
+      }
     });
-  </script>
 
+    const candlesSeries = chart.addCandlestickSeries({
+      upColor: "#22c55e",
+      downColor: "#ef4444",
+      borderUpColor: "#22c55e",
+      borderDownColor: "#ef4444",
+      wickUpColor: "#22c55e",
+      wickDownColor: "#ef4444"
+    });
+
+    window.addEventListener("resize", () => {
+      chart.applyOptions({
+        width: chartElement.clientWidth
+      });
+    });
+
+    async function loadMarket() {
+      const button = document.getElementById("loadButton");
+      const status = document.getElementById("status");
+      const updated = document.getElementById("updated");
+      const symbol = document.getElementById("symbol").value;
+      const interval = document.getElementById("interval").value;
+
+      button.disabled = true;
+      status.textContent = "Solicitando datos del mercado...";
+      document.querySelector(".result").textContent = "ESPERANDO";
+
+      try {
+        const url = "/api/candles?symbol=" +
+          encodeURIComponent(symbol) +
+          "&interval=" + encodeURIComponent(interval);
+
+        const response = await fetch(url, { cache: "no-store" });
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.error || "No se pudieron obtener los datos");
+        }
+
+        if (!Array.isArray(data.candles) || data.candles.length === 0) {
+          throw new Error("No hay velas disponibles");
+        }
+
+        const chartData = data.candles.map(c => ({
+          time: c.time,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close
+        }));
+
+        candlesSeries.setData(chartData);
+        chart.timeScale().fitContent();
+
+        status.textContent =
+          "Conectado · " + data.provider + " · " +
+          data.candles.length + " velas";
+
+        updated.textContent =
+          "Última consulta: " +
+          new Date(data.updatedAt).toLocaleString("es-VE") +
+          " · " + symbol + " · " + interval;
+
+      } catch (error) {
+        status.textContent = "Error: " + error.message;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    loadMarket();
+  </script>
 </body>
 </html>
