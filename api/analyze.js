@@ -14,12 +14,6 @@ const INTERVALS = {
   "15m": "15m"
 };
 
-const INTERVAL_SECONDS = {
-  "1m": 60,
-  "5m": 300,
-  "15m": 900
-};
-
 async function getCandles(symbol, interval) {
   const url = new URL(
     "https://data-api.binance.vision/api/v3/klines"
@@ -66,7 +60,8 @@ function ema(values, period) {
     .reduce((a, b) => a + b, 0) / period;
 
   for (let i = period; i < values.length; i++) {
-    result = (values[i] - result) * multiplier + result;
+    result =
+      (values[i] - result) * multiplier + result;
   }
 
   return result;
@@ -147,7 +142,8 @@ function atr(candles, period = 14) {
 
   const recent = ranges.slice(-period);
 
-  return recent.reduce((a, b) => a + b, 0) / recent.length;
+  return recent.reduce((a, b) => a + b, 0) /
+    recent.length;
 }
 
 function analyzeTimeframe(candles) {
@@ -169,8 +165,13 @@ function analyzeTimeframe(candles) {
 
   const recent = candles.slice(-20);
 
-  const support = Math.min(...recent.map(c => c.low));
-  const resistance = Math.max(...recent.map(c => c.high));
+  const support = Math.min(
+    ...recent.map(c => c.low)
+  );
+
+  const resistance = Math.max(
+    ...recent.map(c => c.high)
+  );
 
   let bullish = 0;
   let bearish = 0;
@@ -224,6 +225,106 @@ function analyzeTimeframe(candles) {
     resistance,
     nearSupport,
     nearResistance
+  };
+}
+
+function evaluateSetup(direction, a1, a5, a15, ages, allDataFresh) {
+  const isCall = direction === "CALL";
+
+  const checks = isCall
+    ? [
+        {
+          name: "Tendencia de 15 minutos alcista",
+          ok: a15.trend === "ALCISTA"
+        },
+        {
+          name: "Tendencia de 5 minutos alcista",
+          ok: a5.trend === "ALCISTA"
+        },
+        {
+          name: "Fuerza alcista en 1 minuto",
+          ok: a1.bullish >= 4 && a1.bullish > a1.bearish
+        },
+        {
+          name: "Vela de confirmación alcista",
+          ok: a1.last.close > a1.last.open
+        },
+        {
+          name: "Espacio disponible hasta resistencia",
+          ok: !a1.nearResistance
+        },
+        {
+          name: "Datos recientes en las tres temporalidades",
+          ok: allDataFresh
+        },
+        {
+          name: "Última vela de 1 minuto reciente",
+          ok: ages["1m"] <= 15
+        },
+        {
+          name: "MACD con impulso positivo",
+          ok: Boolean(a1.macd && a1.macd.histogram > 0)
+        }
+      ]
+    : [
+        {
+          name: "Tendencia de 15 minutos bajista",
+          ok: a15.trend === "BAJISTA"
+        },
+        {
+          name: "Tendencia de 5 minutos bajista",
+          ok: a5.trend === "BAJISTA"
+        },
+        {
+          name: "Fuerza bajista en 1 minuto",
+          ok: a1.bearish >= 4 && a1.bearish > a1.bullish
+        },
+        {
+          name: "Vela de confirmación bajista",
+          ok: a1.last.close < a1.last.open
+        },
+        {
+          name: "Espacio disponible hasta soporte",
+          ok: !a1.nearSupport
+        },
+        {
+          name: "Datos recientes en las tres temporalidades",
+          ok: allDataFresh
+        },
+        {
+          name: "Última vela de 1 minuto reciente",
+          ok: ages["1m"] <= 15
+        },
+        {
+          name: "MACD con impulso negativo",
+          ok: Boolean(a1.macd && a1.macd.histogram < 0)
+        }
+      ];
+
+  const confirmed = checks.filter(item => item.ok).length;
+  const score = Math.round(
+    (confirmed / checks.length) * 100
+  );
+
+  const pending = checks
+    .filter(item => !item.ok)
+    .map(item => item.name);
+
+  const label =
+    score >= 75
+      ? "FUERTE"
+      : score >= 50
+        ? "MODERADA"
+        : "BAJA";
+
+  return {
+    direction,
+    score,
+    label,
+    confirmed,
+    total: checks.length,
+    pending,
+    checklist: checks
   };
 }
 
@@ -319,6 +420,23 @@ export default async function handler(req, res) {
       a1.last.close < a1.last.open &&
       !a1.nearSupport;
 
+    const callEvaluation = evaluateSetup(
+      "CALL", a1, a5, a15, ages, allDataFresh
+    );
+
+    const putEvaluation = evaluateSetup(
+      "PUT", a1, a5, a15, ages, allDataFresh
+    );
+
+    const evaluation =
+      callEvaluation.score > putEvaluation.score
+        ? callEvaluation
+        : putEvaluation.score > callEvaluation.score
+          ? putEvaluation
+          : a1.bearish > a1.bullish
+            ? putEvaluation
+            : callEvaluation;
+
     let signal = "ESPERAR";
     let entry = "NO ENTRAR";
     let reason = "No hay confirmaciones técnicas suficientes.";
@@ -345,6 +463,20 @@ export default async function handler(req, res) {
       reason += " La última vela cerrada no es suficientemente reciente.";
     }
 
+    const rsiStatus =
+      a1.rsi >= 70
+        ? "SOBRECOMPRA"
+        : a1.rsi <= 30
+          ? "SOBREVENTA"
+          : "NORMAL";
+
+    const rsiAlert =
+      rsiStatus === "SOBRECOMPRA"
+        ? "Precaución: RSI elevado. Puede existir riesgo de corrección."
+        : rsiStatus === "SOBREVENTA"
+          ? "Precaución: RSI bajo. Puede existir riesgo de rebote."
+          : "RSI dentro de su rango habitual.";
+
     const durationDescriptions = {
       1: "Operación de 1 minuto: requiere confirmación inmediata.",
       2: "Operación de 2 minutos: vigilar continuidad del movimiento.",
@@ -358,9 +490,30 @@ export default async function handler(req, res) {
       symbol,
       interval,
       duration,
+
       signal,
       entry,
       reason,
+
+      confidence: {
+        score: evaluation.score,
+        label: evaluation.label,
+        confirmed: evaluation.confirmed,
+        total: evaluation.total,
+        directionEvaluated: evaluation.direction,
+        meaning: "Porcentaje de criterios técnicos cumplidos. No representa una probabilidad de ganancia."
+      },
+
+      rsiStatus,
+      rsiAlert,
+
+      entryChecklist: {
+        directionEvaluated: evaluation.direction,
+        confirmed: evaluation.confirmed,
+        total: evaluation.total,
+        pending: evaluation.pending,
+        checks: evaluation.checklist
+      },
 
       scores: {
         bullish: a1.bullish,
