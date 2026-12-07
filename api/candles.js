@@ -1,6 +1,30 @@
 
+const ALLOWED_SYMBOLS = new Set([
+  "BTCUSDT",
+  "ETHUSDT",
+  "BNBUSDT",
+  "SOLUSDT",
+  "XRPUSDT",
+  "DOGEUSDT",
+  "ADAUSDT",
+  "TRXUSDT",
+  "LINKUSDT",
+  "AVAXUSDT",
+  "LTCUSDT",
+  "DOTUSDT"
+]);
+
+const INTERVALS = {
+  "1min": "1m",
+  "5min": "5m",
+  "15min": "15m",
+  "1m": "1m",
+  "5m": "5m",
+  "15m": "15m"
+};
+
 export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", "s-maxage=2, stale-while-revalidate=3");
 
   if (req.method !== "GET") {
     return res.status(405).json({
@@ -9,124 +33,77 @@ export default async function handler(req, res) {
     });
   }
 
-  const allowedSymbols = [
-    "EUR/USD",
-    "GBP/USD",
-    "USD/JPY",
-    "AUD/USD",
-    "USD/CAD",
-    "EUR/GBP"
-  ];
+  const rawSymbol = String(req.query.symbol || "BTCUSDT")
+    .toUpperCase()
+    .replace("/", "")
+    .trim();
 
-  const allowedIntervals = [
-    "1min",
-    "5min",
-    "15min"
-  ];
+  const symbol = rawSymbol;
+  const requestedInterval = String(req.query.interval || "1min");
+  const interval = INTERVALS[requestedInterval];
 
-  const symbol = req.query.symbol || "EUR/USD";
-  const interval = req.query.interval || "1min";
-
-  if (!allowedSymbols.includes(symbol)) {
+  if (!ALLOWED_SYMBOLS.has(symbol)) {
     return res.status(400).json({
       success: false,
-      error: "Activo no permitido"
+      error: "Criptomoneda no permitida",
+      allowedSymbols: [...ALLOWED_SYMBOLS]
     });
   }
 
-  if (!allowedIntervals.includes(interval)) {
+  if (!interval) {
     return res.status(400).json({
       success: false,
       error: "Temporalidad no permitida"
     });
   }
 
-  const apiKey = process.env.TWELVE_DATA_API_KEY;
-
-  if (!apiKey) {
-    return res.status(500).json({
-      success: false,
-      error: "API Key no configurada"
-    });
-  }
-
   try {
-    const params = new URLSearchParams({
-      symbol,
-      interval,
-      outputsize: "100",
-      timezone: "UTC",
-      apikey: apiKey
-    });
+    const url = new URL("https://api.binance.com/api/v3/klines");
+    url.searchParams.set("symbol", symbol);
+    url.searchParams.set("interval", interval);
+    url.searchParams.set("limit", "100");
 
-    const response = await fetch(
-      "https://api.twelvedata.com/time_series?" + params
-    );
+    const response = await fetch(url.toString());
+
+    if (!response.ok) {
+      const details = await response.text();
+      throw new Error(`Binance HTTP ${response.status}: ${details}`);
+    }
 
     const data = await response.json();
 
-    if (!response.ok || data.status === "error") {
-      return res.status(502).json({
-        success: false,
-        error: data.message || "Error del proveedor"
-      });
+    if (!Array.isArray(data) || data.length === 0) {
+      throw new Error("Binance no devolvió velas");
     }
 
-    if (!Array.isArray(data.values)) {
-      return res.status(502).json({
-        success: false,
-        error: "El proveedor no devolvió velas"
-      });
-    }
-
-    const candles = data.values
-      .map(candle => {
-        const time = Math.floor(
-          new Date(
-            candle.datetime.replace(" ", "T") + "Z"
-          ).getTime() / 1000
-        );
-
-        return {
-          time,
-          open: Number(candle.open),
-          high: Number(candle.high),
-          low: Number(candle.low),
-          close: Number(candle.close),
-          volume: Number(candle.volume || 0)
-        };
-      })
-      .filter(candle =>
-        Number.isFinite(candle.time) &&
-        [
-          candle.open,
-          candle.high,
-          candle.low,
-          candle.close
-        ].every(Number.isFinite)
-      )
-      .sort((a, b) => a.time - b.time);
-
-    if (candles.length < 30) {
-      return res.status(502).json({
-        success: false,
-        error: "Datos insuficientes para analizar"
-      });
-    }
+    const candles = data.map(candle => ({
+      time: Math.floor(Number(candle[0]) / 1000),
+      open: Number(candle[1]),
+      high: Number(candle[2]),
+      low: Number(candle[3]),
+      close: Number(candle[4]),
+      volume: Number(candle[5]),
+      closeTime: Number(candle[6]),
+      isClosed: Number(candle[6]) < Date.now()
+    }));
 
     return res.status(200).json({
       success: true,
-      provider: "Twelve Data",
+      provider: "Binance",
       symbol,
       interval,
-      candles,
-      updatedAt: new Date().toISOString()
+      count: candles.length,
+      updatedAt: new Date().toISOString(),
+      candles
     });
 
   } catch (error) {
-    return res.status(500).json({
+    console.error("Binance candles error:", error);
+
+    return res.status(502).json({
       success: false,
-      error: "No se pudo conectar con Twelve Data"
+      provider: "Binance",
+      error: error.message || "Error consultando Binance"
     });
   }
 }
