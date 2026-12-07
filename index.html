@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -70,6 +71,7 @@ select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(54,169,255,.12)}
 .section-caption{font-size:10px;margin:-8px 0 14px}
 .rsi-status{font-size:20px;font-weight:950;margin:12px 0 7px;color:var(--green)}.rsi-status.overbought{color:var(--red)}.rsi-status.oversold{color:var(--cyan)}
 .rsi-reading{font-size:12px;color:var(--muted)}.rsi-alert{font-size:11px;line-height:1.6;color:#b5c4d9;margin-top:10px}
+.rsi-alert.warning{color:var(--red);font-weight:800}.rsi-alert.caution{color:var(--gold);font-weight:750}
 .check-list{display:grid;gap:9px}
 .check-item{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;background:rgba(5,13,25,.43);border:1px solid var(--line);border-radius:11px;font-size:11px;line-height:1.5}
 .check-icon{font-weight:950;min-width:15px}.check-item.ok .check-icon{color:var(--green)}.check-item.pending .check-icon{color:var(--gold)}
@@ -169,7 +171,7 @@ select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(54,169,255,.12)}
 <div class="quality-orb" id="qualityOrb">◈</div><div><div class="quality-title" id="qualityTitle">ESPERANDO ANÁLISIS</div><div class="quality-description" id="qualityDescription">Ejecuta un análisis para evaluar la calidad de las condiciones técnicas.</div></div>
 </div><div class="quality-stats">
 <div class="quality-stat"><span>CONFIRMACIONES</span><strong id="qualityChecks">—</strong></div><div class="quality-stat"><span>ALINEACIÓN</span><strong id="qualityAlignment">—</strong></div><div class="quality-stat"><span>DECISIÓN</span><strong id="qualityDecision">—</strong></div>
-</div><div class="quality-blockers" id="qualityBlockers"><div class="quality-blocker">Los bloqueos y condiciones pendientes aparecerán después del análisis.</div></div><div class="quality-footnote">CONFIRMADA significa que el motor recibió una señal de entrada y cumplió sus requisitos técnicos. No representa una garantía ni una probabilidad de éxito.</div></section>
+</div><div class="quality-blockers" id="qualityBlockers"><div class="quality-blocker">Los bloqueos y condiciones pendientes aparecerán después del análisis.</div></div><div class="quality-footnote">Una entrada confirmada indica que el motor cumplió sus criterios técnicos. No representa una garantía ni una probabilidad de éxito.</div></section>
 
 <section class="panel"><div class="panel-title">11 / Gestión inteligente de entrada</div>
 <div class="trade-status" id="tradeStatus">ESPERANDO ANÁLISIS</div>
@@ -221,8 +223,8 @@ setText("confluenceStatus","CONFLUENCIA PENDIENTE");setText("confluenceDescripti
 function renderConfluence(mt){
 const v=[["1m","confTrend1","confIcon1"],["5m","confTrend5","confIcon5"],["15m","confTrend15","confIcon15"]].map(x=>({trend:String(mt[x[0]]?.trend||"PENDIENTE").toUpperCase(),id:x[1],icon:x[2]}));
 v.forEach(x=>{setTrend(x.id,x.trend);setText(x.icon,x.trend==="ALCISTA"?"↗":x.trend==="BAJISTA"?"↘":"↔")});
-const t=v.map(x=>x.trend),valid=t.filter(x=>x==="ALCISTA"||x==="BAJISTA"),bull=valid.filter(x=>x==="ALCISTA").length,bear=valid.filter(x=>x==="BAJISTA").length,mixed=t.filter(x=>x==="MIXTA").length;
-let status="CONFLUENCIA MIXTA",desc="Las temporalidades muestran señales mixtas o falta de dirección común. Espera nuevas confirmaciones.",alignment=valid.length===3&&(bull===3||bear===3)?100:valid.length===2&&mixed===1?67:valid.length===1?33:0;
+const t=v.map(x=>x.trend),valid=t.filter(x=>x==="ALCISTA"||x==="BAJISTA"),bull=valid.filter(x=>x==="ALCISTA").length,bear=valid.filter(x=>x==="BAJISTA").length,mixed=t.filter(x=>x==="MIXTA").length,alignment=valid.length===3&&(bull===3||bear===3)?100:valid.length===2&&mixed===1?67:valid.length===1?33:0;
+let status="CONFLUENCIA MIXTA",desc="Las temporalidades muestran señales mixtas o falta de dirección común. Espera nuevas confirmaciones.";
 if(t.every(x=>x==="PENDIENTE")){status="DATOS INCOMPLETOS";desc="No hay tendencias disponibles para comparar."}
 else if(valid.length===3&&bull===3){status="CONFLUENCIA ALCISTA";desc="Las tres temporalidades presentan dirección alcista. La alineación no sustituye las confirmaciones de entrada."}
 else if(valid.length===3&&bear===3){status="CONFLUENCIA BAJISTA";desc="Las tres temporalidades presentan dirección bajista. La alineación no sustituye las confirmaciones de entrada."}
@@ -235,30 +237,57 @@ setText("confluenceStatus",status);setText("confluenceDescription",desc);$("conf
 function resetQuality(){
 $("qualityOrb").className="quality-orb";setText("qualityOrb","◈");$("qualityTitle").className="quality-title";setText("qualityTitle","ESPERANDO ANÁLISIS");setText("qualityDescription","Ejecuta un análisis para evaluar la calidad de las condiciones técnicas.");setText("qualityChecks","—");setText("qualityAlignment","—");setText("qualityDecision","—");$("qualityBlockers").innerHTML='<div class="quality-blocker">Los bloqueos y condiciones pendientes aparecerán después del análisis.</div>';
 }
+
 function renderQuality(data,confluence,signal){
-const checklist=data.entryChecklist||{},confidence=data.confidence||{},checks=Array.isArray(checklist.checks)?checklist.checks:[],total=Number(checklist.total??confidence.total??checks.length),confirmed=Number(checklist.confirmed??confidence.confirmed??checks.filter(x=>x.ok).length),pending=checks.filter(x=>!x.ok),all=total>0&&confirmed===total&&pending.length===0,direction=String(checklist.directionEvaluated||confidence.directionEvaluated||"").toUpperCase(),valid=signal==="CALL"||signal==="PUT",ready=data.success===true&&checks.length>0&&confluence.trends.every(x=>x!=="PENDIENTE"),score=Number(confidence.score);
-let status,desc,style,icon;
-if(!ready){status="DATOS INSUFICIENTES";desc="No se recibieron todos los datos necesarios para evaluar la calidad de la señal.";style="bad";icon="!"}
-else if(valid&&all&&direction===signal){status="CONFIRMADA";desc="El motor reporta una señal y todos los criterios están cumplidos. Verifica el mercado antes de decidir.";style="good";icon="✓"}
-else if(Number.isFinite(score)&&score>=60&&pending.length<=3){status="EN OBSERVACIÓN";desc="Hay condiciones técnicas favorables, pero faltan confirmaciones. No es una entrada confirmada.";style="watch";icon="◉"}
-else{status="INSUFICIENTE";desc="Las condiciones actuales no reúnen suficientes confirmaciones técnicas.";style="bad";icon="!"}
-$("qualityOrb").className="quality-orb "+style;setText("qualityOrb",icon);$("qualityTitle").className="quality-title "+style;setText("qualityTitle",status);setText("qualityDescription",desc);setText("qualityChecks",total>0?confirmed+"/"+total:"—");setText("qualityAlignment",confluence.status.replace("CONFLUENCIA ","").replace("CONFLICTO DE TENDENCIAS","CONFLICTO"));setText("qualityDecision",valid&&all&&direction===signal?signal:"ESPERAR");
+const checklist=data.entryChecklist||{},setup=data.setupStatus||{},confidence=data.confidence||{},checks=Array.isArray(checklist.checks)?checklist.checks:[],total=Number(checklist.total??confidence.total??checks.length),confirmed=Number(checklist.confirmed??confidence.confirmed??checks.filter(x=>x.ok).length),pending=checks.filter(x=>!x.ok),direction=String(setup.direction||checklist.directionEvaluated||confidence.directionEvaluated||"").toUpperCase(),state=String(setup.state||checklist.state||"").toUpperCase(),valid=signal==="CALL"||signal==="PUT",ready=data.success===true&&checks.length>0&&confluence.trends.every(x=>x!=="PENDIENTE");
+let status="ESPERAR",desc="No hay suficientes condiciones para validar una entrada.",style="bad",icon="◈",decision="ESPERAR";
+
+if(!ready){status="DATOS INSUFICIENTES";desc="No se recibieron todos los datos necesarios para evaluar la calidad del escenario.";style="bad";icon="!"}
+else if(state==="INVALIDADA"){status="ESCENARIO INVALIDADO";desc=setup.explanation||checklist.explanation||"Las condiciones técnicas dejaron de respaldar este escenario.";style="bad";icon="×"}
+else if(state==="FORMACION"){status="SEÑAL EN FORMACIÓN";desc=setup.explanation||checklist.explanation||"Hay condiciones favorables, pero faltan confirmaciones.";style="watch";icon="◉"}
+else if(state==="CONFIRMADA"&&valid&&direction===signal&&confirmed===total){status="ENTRADA CONFIRMADA";desc="El motor reporta una señal y todos los criterios están cumplidos. Verifica el mercado antes de decidir.";style="good";icon="✓";decision=signal}
+else if(valid&&confirmed===total&&direction===signal){status="ENTRADA CONFIRMADA";desc="Todos los criterios técnicos están cumplidos.";style="good";icon="✓";decision=signal}
+else if(Number(confidence.score)>=60&&pending.length<=3){status="SEÑAL EN FORMACIÓN";desc=setup.explanation||"Hay condiciones técnicas favorables, pero faltan confirmaciones. No es una entrada confirmada.";style="watch";icon="◉"}
+else{status="ESPERAR";desc=setup.explanation||"Las condiciones actuales no reúnen suficientes confirmaciones técnicas.";style="bad";icon="!"}
+
+$("qualityOrb").className="quality-orb "+style;setText("qualityOrb",icon);$("qualityTitle").className="quality-title "+style;setText("qualityTitle",status);setText("qualityDescription",desc);
+setText("qualityChecks",total>0?confirmed+"/"+total:"—");
+setText("qualityAlignment",confluence.status.replace("CONFLUENCIA ","").replace("CONFLICTO DE TENDENCIAS","CONFLICTO"));
+setText("qualityDecision",decision);
+
 const box=$("qualityBlockers");box.innerHTML="";
-const items=pending.length?pending.map(x=>x.name||"Condición técnica pendiente"):[ready&&valid&&all&&direction===signal?"✓ Todos los criterios técnicos están cumplidos.":"No hay una señal confirmada. El sistema recomienda esperar."];
-items.forEach(x=>{const d=document.createElement("div");d.className="quality-blocker";d.textContent=x;box.appendChild(d)});
+const explanation=setup.explanation||checklist.explanation;
+const items=[];
+if(explanation&&state!=="CONFIRMADA")items.push(explanation);
+if(pending.length)pending.forEach(x=>items.push(x.name||"Condición técnica pendiente"));
+if(!items.length)items.push(status==="ENTRADA CONFIRMADA"?"✓ Todos los criterios técnicos están cumplidos.":"No hay una señal confirmada. El sistema recomienda esperar.");
+[...new Set(items)].forEach(x=>{const d=document.createElement("div");d.className="quality-blocker";d.textContent=x;box.appendChild(d)});
+return{state,status,confirmed:state==="CONFIRMADA"&&valid&&direction===signal};
 }
 
 function resetTradePlan(){
 setText("tradeStatus","ESPERANDO ANÁLISIS");$("tradeStatus").className="trade-status";setText("tradeIntro","El plan técnico aparecerá después de recibir una señal CALL o PUT y datos válidos de mercado.");$("tradeEmpty").hidden=false;$("tradeContent").hidden=true;
 ["tradeEntry","tradeStop","tradeTarget1","tradeTarget2","tradeRR1","tradeRR2","tradeExplanation","tradeDirection","tradeAtr","tradeExtension"].forEach(x=>setText(x,"—"));
 }
-function renderTradePlan(data,candles,signal){
+
+function renderTradePlan(data,candles,signal,quality){
 resetTradePlan();
-if(signal!=="CALL"&&signal!=="PUT"){setText("tradeStatus","SIN PLAN · NO ENTRAR");$("tradeStatus").className="trade-status wait";setText("tradeIntro","El motor no confirmó una señal CALL o PUT. No se calculan objetivos ni niveles de operación.");return}
+const setup=data.setupStatus||{};
+const confirmed=setup.state==="CONFIRMADA"&&quality?.confirmed===true;
+if(!confirmed||(signal!=="CALL"&&signal!=="PUT")){
+const invalid=setup.state==="INVALIDADA";
+setText("tradeStatus",invalid?"ESCENARIO INVALIDADO":"SIN PLAN · NO ENTRAR");
+$("tradeStatus").className="trade-status "+(invalid?"bad":"wait");
+setText("tradeIntro",invalid?"El escenario evaluado perdió validez técnica. No se calculan niveles de operación.":"El motor no confirmó una señal CALL o PUT. No se calculan objetivos ni niveles de operación.");
+return;
+}
+
 const ind=data.indicators||{},levels=data.levels||{},atr=Number(ind.ATR),ema=Number(ind.EMA9),last=candles[candles.length-1],entry=Number(last?.close);
 if(!(entry>0&&atr>0&&Number.isFinite(entry)&&Number.isFinite(atr))){setText("tradeStatus","DATOS INSUFICIENTES");$("tradeStatus").className="trade-status bad";setText("tradeIntro","No hay un precio o ATR válido para calcular niveles técnicos.");return}
+
 const support=Number(levels.support),resistance=Number(levels.resistance),fallback=atr*1.2;
 let stop,target1,target2,limited=false;
+
 if(signal==="CALL"){
 stop=Number.isFinite(support)&&support>0&&support<entry?Math.max(support,entry-fallback):entry-fallback;
 const risk=entry-stop;if(!(risk>0))return;
@@ -270,17 +299,19 @@ const risk=stop-entry;if(!(risk>0))return;
 target1=entry-1.5*risk;target2=entry-2*risk;
 if(Number.isFinite(support)&&support>0&&support<entry){if(support>target1)limited=true;target1=Math.max(target1,support);target2=Math.max(target2,support)}
 }
+
 const risk=Math.abs(entry-stop),reward1=Math.abs(target1-entry),reward2=Math.abs(target2-entry),rr1=reward1/risk,rr2=reward2/risk,extension=Number.isFinite(ema)&&ema>0?Math.abs(entry-ema)>atr*.5:false;
-const validTarget=reward1>0&&reward2>0;
-if(!validTarget){setText("tradeStatus","OBJETIVO NO DISPONIBLE");$("tradeStatus").className="trade-status wait";setText("tradeIntro","El nivel contrario limita demasiado el recorrido estimado. No hay espacio suficiente para proyectar objetivos.");return}
+if(!(reward1>0&&reward2>0)){setText("tradeStatus","OBJETIVO NO DISPONIBLE");$("tradeStatus").className="trade-status wait";setText("tradeIntro","El nivel contrario limita demasiado el recorrido estimado. No hay espacio suficiente para proyectar objetivos.");return}
+
 $("tradeEmpty").hidden=true;$("tradeContent").hidden=false;
 setText("tradeEntry",number(entry));setText("tradeStop",number(stop));setText("tradeTarget1",number(target1));setText("tradeTarget2",number(target2));
 setText("tradeRR1","R/R objetivo 1: 1:"+rr1.toFixed(2));setText("tradeRR2","R/R objetivo 2: 1:"+rr2.toFixed(2));
 setText("tradeDirection","Dirección evaluada: "+signal);setText("tradeAtr","ATR de referencia: "+number(atr));
 setText("tradeExtension",extension?"⚠ El precio está extendido respecto a EMA9: distancia superior a 0.5 ATR.":"La distancia respecto a EMA9 no supera 0.5 ATR.");
-if(extension){setText("tradeStatus","ESPERAR RETROCESO");$("tradeStatus").className="trade-status wait";setText("tradeIntro","La señal existe, pero el precio se ha alejado de EMA9. Evita perseguir el movimiento y espera una posible corrección.")}
+
+if(extension){setText("tradeStatus","ESPERAR RETROCESO");$("tradeStatus").className="trade-status wait";setText("tradeIntro","La señal está confirmada, pero el precio se ha alejado de EMA9. Evita perseguir el movimiento y evalúa el riesgo de esperar una corrección.")}
 else if(limited){setText("tradeStatus","OBJETIVO LIMITADO");$("tradeStatus").className="trade-status wait";setText("tradeIntro","El nivel de soporte o resistencia limita el recorrido estimado. Revisa la relación riesgo/beneficio antes de considerar cualquier operación.")}
-else{setText("tradeStatus","NIVELES CALCULADOS");$("tradeStatus").className="trade-status good";setText("tradeIntro","Se calcularon niveles técnicos de referencia para la dirección señalada. No representan una ejecución real.")}
+else{setText("tradeStatus","NIVELES CALCULADOS");$("tradeStatus").className="trade-status good";setText("tradeIntro","Se calcularon niveles técnicos de referencia para la dirección confirmada. No representan una ejecución real.")}
 setText("tradeExplanation","Invalidación: si el precio alcanza este nivel, el escenario técnico utilizado para el cálculo quedaría comprometido. Los objetivos son proyecciones matemáticas basadas en el riesgo estimado.");
 }
 
@@ -289,7 +320,7 @@ function resetResults(){
 ["tf1","tf5","tf15"].forEach(x=>setTrend(x,"PENDIENTE"));
 setText("confidenceScore","—");setText("confidenceCaption","Esperando el resultado del análisis.");$("confidenceFill").style.width="0%";
 setText("scenario","PENDIENTE");$("scenario").className="scenario-value wait";setText("scenarioDescription","El escenario aparecerá después del análisis.");
-setText("rsiStatus","ESPERANDO DATOS");$("rsiStatus").className="rsi-status";setText("rsiReading","—");setText("rsiAlert","La lectura aparecerá después del análisis.");
+setText("rsiStatus","ESPERANDO DATOS");$("rsiStatus").className="rsi-status";setText("rsiReading","—");setText("rsiAlert","La lectura aparecerá después del análisis.");$("rsiAlert").className="rsi-alert";
 setText("checkSummary","Esperando análisis técnico.");$("checkList").innerHTML='<div class="check-item pending"><span class="check-icon">○</span><span>Las condiciones de entrada aparecerán aquí.</span></div>';
 setText("freshMessage","Esperando consulta de mercado.");setText("durationMessage","");setText("decisionChip","◈ SISTEMA EN ESPERA");resetConfluence();resetQuality();resetTradePlan();
 }
@@ -297,43 +328,78 @@ setText("freshMessage","Esperando consulta de mercado.");setText("durationMessag
 function renderIntelligence(data){
 const confidence=data.confidence||{},score=Number(confidence.score);
 if(Number.isFinite(score)){setText("confidenceScore",score);$("confidenceFill").style.width=Math.max(0,Math.min(100,score))+"%";setText("confidenceCaption",`${confidence.confirmed??0} de ${confidence.total??0} criterios cumplidos para ${confidence.directionEvaluated||"el escenario evaluado"}.`)}
-const direction=String(data.entryChecklist?.directionEvaluated||confidence.directionEvaluated||"SIN DEFINIR").toUpperCase(),scenario=$("scenario");
+const direction=String(data.setupStatus?.direction||data.entryChecklist?.directionEvaluated||confidence.directionEvaluated||"SIN DEFINIR").toUpperCase(),scenario=$("scenario");
 scenario.textContent=direction;scenario.className="scenario-value "+(direction==="CALL"?"call":direction==="PUT"?"put":"wait");
 setText("scenarioDescription",direction==="CALL"?"El motor está evaluando un escenario alcista (CALL).":direction==="PUT"?"El motor está evaluando un escenario bajista (PUT).":"No hay un escenario direccional definido.");
-const status=String(data.rsiStatus||"NORMAL").toUpperCase(),statusEl=$("rsiStatus");statusEl.textContent=status;statusEl.className="rsi-status";if(status==="SOBRECOMPRA")statusEl.classList.add("overbought");if(status==="SOBREVENTA")statusEl.classList.add("oversold");
+const status=String(data.rsiStatus||"NORMAL").toUpperCase(),statusEl=$("rsiStatus"),alertEl=$("rsiAlert");
+statusEl.textContent=status;statusEl.className="rsi-status";alertEl.className="rsi-alert";
+if(status==="SOBRECOMPRA"){statusEl.classList.add("overbought");alertEl.classList.add("warning")}
+if(status==="SOBREVENTA"){statusEl.classList.add("oversold");alertEl.classList.add("caution")}
 setText("rsiReading",number(data.indicators?.RSI));setText("rsiAlert",data.rsiAlert||"Sin alerta RSI disponible.");
+
 const checklist=data.entryChecklist||{},checks=Array.isArray(checklist.checks)?checklist.checks:[],list=$("checkList");list.innerHTML="";
 if(checks.length){checks.forEach(item=>{const row=document.createElement("div");row.className="check-item "+(item.ok?"ok":"pending");const icon=document.createElement("span");icon.className="check-icon";icon.textContent=item.ok?"✓":"○";const label=document.createElement("span");label.textContent=item.name||"Condición técnica";row.append(icon,label);list.appendChild(row)});setText("checkSummary",`${checklist.confirmed??0} de ${checklist.total??checks.length} criterios · Escenario evaluado: ${direction}`)}
 else{const row=document.createElement("div");row.className="check-item pending";row.textContent="No se recibieron confirmaciones detalladas.";list.appendChild(row);setText("checkSummary","Lista de confirmaciones no disponible.")}
 }
 
 async function analyze(){
-if(busy)return;busy=true;const btn=$("analyzeBtn");btn.disabled=true;btn.textContent="ANALIZANDO MERCADO...";showError("");
+if(busy)return;
+busy=true;
+const btn=$("analyzeBtn");btn.disabled=true;btn.textContent="ANALIZANDO MERCADO...";showError("");
 const symbol=$("symbol").value,interval=$("interval").value,duration=$("duration").value;
-$("chartAsset").textContent=symbol+" · "+interval.toUpperCase();$("signal").textContent="ANALIZANDO";$("signal").className="signal";$("entry").textContent="CONSULTANDO BINANCE";$("reason").textContent="Obteniendo datos y comprobando las condiciones técnicas.";setText("decisionChip","◈ CONSULTANDO MERCADO");resetResults();
+$("chartAsset").textContent=symbol+" · "+interval.toUpperCase();
+$("signal").textContent="ANALIZANDO";$("signal").className="signal";$("entry").textContent="CONSULTANDO BINANCE";$("reason").textContent="Obteniendo datos y comprobando las condiciones técnicas.";setText("decisionChip","◈ CONSULTANDO MERCADO");resetResults();
+
 try{
 const params=new URLSearchParams({symbol,interval}),analysisParams=new URLSearchParams({symbol,interval,duration});
-const [cr,ar]=await Promise.all([fetch("/api/candles?"+params,{cache:"no-store"}),fetch("/api/analyze?"+analysisParams,{cache:"no-store"})]);
+const [cr,ar]=await Promise.all([
+fetch("/api/candles?"+params,{cache:"no-store"}),
+fetch("/api/analyze?"+analysisParams,{cache:"no-store"})
+]);
 const candlesData=await cr.json(),data=await ar.json();
 if(!cr.ok||candlesData.success===false)throw new Error(candlesData.error||"No se pudieron cargar las velas.");
 if(!ar.ok||data.success===false)throw new Error(data.error||"No se pudo completar el análisis.");
 if(!Array.isArray(candlesData.candles)||!candlesData.candles.length)throw new Error("Binance no devolvió velas para este activo.");
+
 const candles=candlesData.candles.filter(c=>Number.isFinite(Number(c.time))).map(c=>({time:Number(c.time),open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close)})).filter(c=>[c.open,c.high,c.low,c.close].every(Number.isFinite));
 if(!candles.length)throw new Error("No hay velas válidas para mostrar.");
 if(candleSeries){candleSeries.setData(candles);chart.timeScale().fitContent()}
-const signal=String(data.signal||"ESPERAR").toUpperCase(),signalEl=$("signal");signalEl.textContent=signal;signalEl.className="signal";if(signal==="CALL")signalEl.classList.add("call");else if(signal==="PUT")signalEl.classList.add("put");
-setText("entry",data.entry||"SIN CONFIRMACIÓN");setText("reason",data.reason||"Análisis recibido.");setText("decisionChip",signal==="CALL"||signal==="PUT"?"✦ CONDICIONES CONFIRMADAS":"◈ FALTAN CONFIRMACIONES");
+
+const signal=String(data.signal||"ESPERAR").toUpperCase(),signalEl=$("signal"),setup=data.setupStatus||{};
+signalEl.textContent=signal;signalEl.className="signal";
+if(signal==="CALL")signalEl.classList.add("call");else if(signal==="PUT")signalEl.classList.add("put");
+setText("entry",data.entry||"SIN CONFIRMACIÓN");
+setText("reason",data.reason||"Análisis recibido.");
+
 const ind=data.indicators||{},levels=data.levels||{};
 setText("rsi",number(ind.RSI));setText("ema9",number(ind.EMA9));setText("ema21",number(ind.EMA21));setText("macd",number(ind.MACD));setText("atr",number(ind.ATR));setText("histogram",number(ind.MACDHistogram));setText("support",number(levels.support));setText("resistance",number(levels.resistance));
-const mt=data.multiTimeframe||{};setTrend("tf1",mt["1m"]?.trend);setTrend("tf5",mt["5m"]?.trend);setTrend("tf15",mt["15m"]?.trend);
-const confluence=renderConfluence(mt);renderIntelligence(data);renderQuality(data,confluence,signal);renderTradePlan(data,candles,signal);
-const freshness=data.dataFreshness||{};setText("fresh1",ageText(freshness["1m"]));setText("fresh5",ageText(freshness["5m"]));setText("fresh15",ageText(freshness["15m"]));
+
+const mt=data.multiTimeframe||{};
+setTrend("tf1",mt["1m"]?.trend);setTrend("tf5",mt["5m"]?.trend);setTrend("tf15",mt["15m"]?.trend);
+const confluence=renderConfluence(mt);
+renderIntelligence(data);
+const quality=renderQuality(data,confluence,signal);
+renderTradePlan(data,candles,signal,quality);
+
+if(quality.status==="ENTRADA CONFIRMADA")setText("decisionChip","✦ ENTRADA CONFIRMADA");
+else if(quality.status==="SEÑAL EN FORMACIÓN")setText("decisionChip","◉ SEÑAL EN FORMACIÓN");
+else if(quality.status==="ESCENARIO INVALIDADO")setText("decisionChip","× ESCENARIO INVALIDADO");
+else setText("decisionChip","◈ "+quality.status);
+
+const freshness=data.dataFreshness||{};
+setText("fresh1",ageText(freshness["1m"]));setText("fresh5",ageText(freshness["5m"]));setText("fresh15",ageText(freshness["15m"]));
 setText("freshMessage",data.allDataFresh===true?"✓ Datos recientes en las tres temporalidades.":"⚠ No todas las temporalidades tienen datos recientes. Revisa el estado antes de considerar una señal.");
-setText("durationMessage",data.durationAssessment||("Duración seleccionada: "+duration+" minuto(s)."));showError("Consulta completada · Binance · "+candles.length+" velas");
+setText("durationMessage",data.durationAssessment||("Duración seleccionada: "+duration+" minuto(s)."));
+showError("Consulta completada · Binance · "+candles.length+" velas");
+
 }catch(error){
-$("signal").textContent="ERROR";$("signal").className="signal put";$("entry").textContent="ANÁLISIS NO DISPONIBLE";$("reason").textContent=error.message||"Ocurrió un error consultando el mercado.";setText("decisionChip","◈ CONSULTA INTERRUMPIDA");resetConfluence();resetQuality();resetTradePlan();showError("No se pudo completar la consulta. Intenta nuevamente.");
-}finally{busy=false;btn.disabled=false;btn.textContent="✦ ANALIZAR MERCADO"}
+$("signal").textContent="ERROR";$("signal").className="signal put";$("entry").textContent="ANÁLISIS NO DISPONIBLE";$("reason").textContent=error.message||"Ocurrió un error consultando el mercado.";
+setText("decisionChip","◈ CONSULTA INTERRUMPIDA");resetConfluence();resetQuality();resetTradePlan();showError("No se pudo completar la consulta. Intenta nuevamente.");
+}finally{
+busy=false;btn.disabled=false;btn.textContent="✦ ANALIZAR MERCADO";
 }
+}
+
 $("symbol").addEventListener("change",()=>{$("chartAsset").textContent=$("symbol").value+" · "+$("interval").value.toUpperCase()});
 $("interval").addEventListener("change",()=>{$("chartAsset").textContent=$("symbol").value+" · "+$("interval").value.toUpperCase()});
 </script>
