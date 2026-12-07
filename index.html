@@ -2,110 +2,201 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DalejAI Premium</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      background: #090b12;
-      color: white;
-      font-family: Arial, sans-serif;
-      padding: 28px 20px;
-    }
-    .container {
-      max-width: 440px;
-      margin: auto;
-      text-align: center;
-    }
-    .logo {
-      font-size: 36px;
-      font-weight: 800;
-      margin-top: 55px;
-      letter-spacing: -2px;
-    }
-    .logo span { color: #8b6cff; }
-    .tag {
-      color: #9b9cac;
-      font-size: 12px;
-      letter-spacing: 3px;
-      margin-top: 12px;
-    }
-    .card {
-      margin-top: 55px;
-      padding: 30px 22px;
-      background: #141725;
-      border: 1px solid #292e43;
-      border-radius: 22px;
-    }
-    h1 { font-size: 25px; }
-    p {
-      color: #a6a9ba;
-      line-height: 1.6;
-      font-size: 14px;
-    }
-    .price {
-      font-size: 38px;
-      font-weight: bold;
-      margin: 25px 0;
-    }
-    .price small {
-      font-size: 14px;
-      color: #999;
-    }
-    button {
-      width: 100%;
-      padding: 17px;
-      border: 0;
-      border-radius: 13px;
-      background: #8063ff;
-      color: white;
-      font-size: 16px;
-      font-weight: bold;
-    }
-    .footer {
-      margin-top: 30px;
-      color: #696d80;
-      font-size: 11px;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DalejAI - Inteligencia Artificial</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  font-family:Arial,sans-serif;
+  background:#080d19;
+  color:#fff;
+  min-height:100vh;
+}
+header{
+  padding:25px 20px;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  border-bottom:1px solid #202a3b;
+}
+.logo{font-size:25px;font-weight:800;letter-spacing:-1px}
+.logo span{color:#35d6bb}
+.free{
+  background:#12372f;
+  color:#4ee5c1;
+  padding:8px 13px;
+  border-radius:20px;
+  font-size:12px;
+  font-weight:bold;
+}
+main{max-width:750px;margin:auto;padding:30px 20px}
+.hero{text-align:center;padding:35px 0}
+.hero h1{
+  font-size:36px;
+  line-height:1.15;
+  margin-bottom:15px;
+}
+.hero h1 span{color:#35d6bb}
+.hero p{color:#9caabd;font-size:15px;line-height:1.6}
+.section-title{font-size:18px;margin:30px 0 16px}
+.tools{
+  display:grid;
+  grid-template-columns:repeat(2,1fr);
+  gap:13px;
+}
+.tool{
+  background:#111a2a;
+  border:1px solid #263349;
+  border-radius:16px;
+  padding:19px;
+  cursor:pointer;
+  transition:.2s;
+}
+.tool:active{transform:scale(.97)}
+.tool.active{border-color:#35d6bb;background:#142b32}
+.emoji{font-size:27px;margin-bottom:13px}
+.tool h3{font-size:15px;margin-bottom:7px}
+.tool p{font-size:12px;color:#9caabd;line-height:1.5}
+.chat{
+  background:#111a2a;
+  border:1px solid #263349;
+  border-radius:18px;
+  padding:18px;
+  margin-top:25px;
+}
+.chat h2{font-size:18px;margin-bottom:12px}
+.chat p{font-size:13px;color:#9caabd;margin-bottom:15px}
+textarea{
+  width:100%;
+  min-height:105px;
+  resize:vertical;
+  border:1px solid #33445b;
+  background:#080d19;
+  color:white;
+  border-radius:12px;
+  padding:14px;
+  font-size:14px;
+  outline:none;
+}
+textarea:focus{border-color:#35d6bb}
+button{
+  width:100%;
+  margin-top:12px;
+  padding:15px;
+  border:0;
+  border-radius:12px;
+  background:#35d6bb;
+  color:#07131b;
+  font-size:15px;
+  font-weight:bold;
+  cursor:pointer;
+}
+.notice{
+  display:none;
+  color:#ffd27d;
+  font-size:13px;
+  margin-top:12px;
+  line-height:1.5;
+}
+footer{
+  text-align:center;
+  color:#718096;
+  font-size:12px;
+  padding:35px 15px;
+}
+@media(max-width:380px){
+  .hero h1{font-size:30px}
+  main{padding:20px 15px}
+}
+</style>
 </head>
 <body>
-  <main class="container">
-    <div class="logo">Dalej<span>AI</span></div>
-    <div class="tag">INTELLIGENCE PREMIUM</div>
 
-    <section class="card">
-      <h1>Bienvenido a DalejAI</h1>
-      <p>
-        Tu espacio de inteligencia artificial.
-        Desbloquea una experiencia exclusiva
-        diseñada para ti.
-      </p>
+<header>
+  <div class="logo">Dalej<span>AI</span></div>
+  <div class="free">100% GRATIS</div>
+</header>
 
-      <div class="price">$9.99 <small>/ mes</small></div>
+<main>
+  <section class="hero">
+    <h1>El poder de la IA<br><span>en tus manos.</span></h1>
+    <p>Descubre nuevas posibilidades con DalejAI.<br>
+    Tu espacio de inteligencia artificial gratuito.</p>
+  </section>
 
-      <button id="subscribe">
-        DESCUBRIR PREMIUM
-      </button>
-    </section>
+  <h2 class="section-title">Explora nuestras herramientas</h2>
 
-    <div class="footer">
-      DALEJAI © 2026 · EXPERIENCIA PREMIUM
+  <section class="tools">
+    <div class="tool active" data-tool="Asistente IA">
+      <div class="emoji">🤖</div>
+      <h3>Asistente IA</h3>
+      <p>Pregunta, aprende y encuentra respuestas.</p>
     </div>
-  </main>
 
-  <script>
-    const tg = window.Telegram.WebApp;
-    tg.ready();
-    tg.expand();
+    <div class="tool" data-tool="Redactor IA">
+      <div class="emoji">✍️</div>
+      <h3>Redactor IA</h3>
+      <p>Crea textos y mejora tus ideas.</p>
+    </div>
 
-    document.getElementById("subscribe").onclick = () => {
-      tg.showAlert("¡Bienvenido a DalejAI! Próximamente podrás activar tu suscripción.");
-    };
-  </script>
+    <div class="tool" data-tool="Generador de ideas">
+      <div class="emoji">💡</div>
+      <h3>Generador de ideas</h3>
+      <p>Desarrolla proyectos y encuentra inspiración.</p>
+    </div>
+
+    <div class="tool" data-tool="Traductor IA">
+      <div class="emoji">🌎</div>
+      <h3>Traductor IA</h3>
+      <p>Traduce y comprende otros idiomas.</p>
+    </div>
+  </section>
+
+  <section class="chat">
+    <h2 id="chatTitle">🤖 Asistente IA</h2>
+    <p>Selecciona una herramienta y escribe lo que necesitas.</p>
+    <textarea id="prompt" placeholder="Escribe tu pregunta aquí..."></textarea>
+    <button id="send">Comenzar</button>
+    <div class="notice" id="notice">
+      La interfaz está preparada. El siguiente paso será conectar el motor de inteligencia artificial para activar las respuestas.
+    </div>
+  </section>
+</main>
+
+<footer>
+  DalejAI © 2026 · Inteligencia artificial para todos.
+  <br><br>Gratis para todos, sin suscripciones.
+</footer>
+
+<script>
+const tg = window.Telegram?.WebApp;
+if(tg){
+  tg.ready();
+  tg.expand();
+}
+
+let selectedTool = "Asistente IA";
+
+document.querySelectorAll(".tool").forEach(tool=>{
+  tool.addEventListener("click",()=>{
+    document.querySelectorAll(".tool").forEach(t=>t.classList.remove("active"));
+    tool.classList.add("active");
+    selectedTool = tool.dataset.tool;
+    document.getElementById("chatTitle").textContent = "✨ " + selectedTool;
+    document.getElementById("notice").style.display = "none";
+  });
+});
+
+document.getElementById("send").addEventListener("click",()=>{
+  const prompt = document.getElementById("prompt").value.trim();
+  if(!prompt){
+    document.getElementById("prompt").focus();
+    return;
+  }
+  document.getElementById("notice").style.display = "block";
+});
+</script>
 </body>
 </html>
