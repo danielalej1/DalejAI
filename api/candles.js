@@ -1,17 +1,8 @@
 
 const ALLOWED_SYMBOLS = new Set([
-  "BTCUSDT",
-  "ETHUSDT",
-  "BNBUSDT",
-  "SOLUSDT",
-  "XRPUSDT",
-  "DOGEUSDT",
-  "ADAUSDT",
-  "TRXUSDT",
-  "LINKUSDT",
-  "AVAXUSDT",
-  "LTCUSDT",
-  "DOTUSDT"
+  "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT",
+  "XRPUSDT", "DOGEUSDT", "ADAUSDT", "TRXUSDT",
+  "LINKUSDT", "AVAXUSDT", "LTCUSDT", "DOTUSDT"
 ]);
 
 const INTERVALS = {
@@ -33,20 +24,17 @@ export default async function handler(req, res) {
     });
   }
 
-  const rawSymbol = String(req.query.symbol || "BTCUSDT")
+  const symbol = String(req.query.symbol || "BTCUSDT")
     .toUpperCase()
     .replace("/", "")
     .trim();
 
-  const symbol = rawSymbol;
-  const requestedInterval = String(req.query.interval || "1min");
-  const interval = INTERVALS[requestedInterval];
+  const interval = INTERVALS[String(req.query.interval || "1min")];
 
   if (!ALLOWED_SYMBOLS.has(symbol)) {
     return res.status(400).json({
       success: false,
-      error: "Criptomoneda no permitida",
-      allowedSymbols: [...ALLOWED_SYMBOLS]
+      error: "Criptomoneda no permitida"
     });
   }
 
@@ -58,7 +46,10 @@ export default async function handler(req, res) {
   }
 
   try {
-    const url = new URL("https://api.binance.com/api/v3/klines");
+    const url = new URL(
+      "https://data-api.binance.vision/api/v3/klines"
+    );
+
     url.searchParams.set("symbol", symbol);
     url.searchParams.set("interval", interval);
     url.searchParams.set("limit", "100");
