@@ -17,8 +17,6 @@ const INTERVAL_ALIASES = {
 
 const DURATION_OPTIONS = [1, 2, 3, 5];
 
-// Tolerancias para velas cerradas.
-// Se añade margen para no rechazar velas recientes por unos segundos.
 const FRESHNESS_LIMITS = {
   "1m": 75,
   "5m": 360,
@@ -33,6 +31,28 @@ function ema(values, period) {
 
   for (let i = period; i < values.length; i++) {
     result = (values[i] - result) * multiplier + result;
+  }
+
+  return result;
+}
+
+// Calcula una serie EMA con valores nulos hasta completar el periodo.
+function emaSeries(values, period) {
+  const result = Array(values.length).fill(null);
+
+  if (values.length < period) return result;
+
+  const multiplier = 2 / (period + 1);
+
+  let current = values
+    .slice(0, period)
+    .reduce((a, b) => a + b, 0) / period;
+
+  result[period - 1] = current;
+
+  for (let i = period; i < values.length; i++) {
+    current = (values[i] - current) * multiplier + current;
+    result[i] = current;
   }
 
   return result;
@@ -80,48 +100,128 @@ function calculateATR(candles, period = 14) {
   return recent.reduce((a, b) => a + b, 0) / recent.length;
 }
 
+// MACD estándar: EMA12, EMA26 y señal EMA9.
+// También evalúa cruces y aceleración del histograma.
 function calculateMACD(values) {
   if (values.length < 35) {
     throw new Error("No hay suficientes datos para calcular MACD.");
   }
 
-  const fast = [];
-  const slow = [];
+  const fastEMA = emaSeries(values, 12);
+  const slowEMA = emaSeries(values, 26);
 
-  const multiplierFast = 2 / 10;
-  const multiplierSlow = 2 / 27;
-
-  let fastValue = values.slice(0, 9).reduce((a, b) => a + b, 0) / 9;
-  let slowValue = values.slice(0, 26).reduce((a, b) => a + b, 0) / 26;
+  const macdValues = Array(values.length).fill(null);
 
   for (let i = 0; i < values.length; i++) {
-    if (i >= 9) {
-      fastValue = (values[i] - fastValue) * multiplierFast + fastValue;
+    if (fastEMA[i] !== null && slowEMA[i] !== null) {
+      macdValues[i] = fastEMA[i] - slowEMA[i];
     }
-
-    if (i >= 26) {
-      slowValue = (values[i] - slowValue) * multiplierSlow + slowValue;
-    }
-
-    fast.push(fastValue);
-    slow.push(slowValue);
   }
 
-  const macdValues = values.map((_, i) => fast[i] - slow[i]);
+  const validMACD = macdValues.filter(v => v !== null);
+  const signalValues = emaSeries(validMACD, 9);
 
-  let signal = macdValues.slice(0, 9).reduce((a, b) => a + b, 0) / 9;
-  const signalMultiplier = 2 / 10;
+  const signalMap = Array(values.length).fill(null);
 
-  for (let i = 9; i < macdValues.length; i++) {
-    signal = (macdValues[i] - signal) * signalMultiplier + signal;
+  let signalIndex = 0;
+
+  for (let i = 0; i < values.length; i++) {
+    if (macdValues[i] !== null) {
+      signalMap[i] = signalValues[signalIndex];
+      signalIndex++;
+    }
   }
 
-  const macd = macdValues[macdValues.length - 1];
+  const histogramValues = macdValues.map((value, i) => {
+    if (value === null || signalMap[i] === null) return null;
+    return value - signalMap[i];
+  });
+
+  const validIndices = histogramValues
+    .map((value, index) => value !== null ? index : -1)
+    .filter(index => index !== -1);
+
+  if (validIndices.length < 3) {
+    throw new Error("No hay suficientes valores MACD para evaluar el impulso.");
+  }
+
+  const lastIndex = validIndices[validIndices.length - 1];
+  const previousIndex = validIndices[validIndices.length - 2];
+  const previous2Index = validIndices[validIndices.length - 3];
+
+  const macd = macdValues[lastIndex];
+  const signal = signalMap[lastIndex];
+  const histogram = histogramValues[lastIndex];
+
+  const previousMACD = macdValues[previousIndex];
+  const previousSignal = signalMap[previousIndex];
+  const previousHistogram = histogramValues[previousIndex];
+
+  const previous2Histogram = histogramValues[previous2Index];
+
+  const histogramRising =
+    histogram > previousHistogram &&
+    previousHistogram > previous2Histogram;
+
+  const histogramFalling =
+    histogram < previousHistogram &&
+    previousHistogram < previous2Histogram;
+
+  const macdRising = macd > previousMACD;
+  const macdFalling = macd < previousMACD;
+
+  const bullishRecovery = histogramRising && macdRising;
+  const bearishRecovery = histogramFalling && macdFalling;
+
+  const crossUp =
+    macd > signal &&
+    previousMACD <= previousSignal;
+
+  const crossDown =
+    macd < signal &&
+    previousMACD >= previousSignal;
+
+  const bullishMomentum =
+    histogram > 0 || bullishRecovery;
+
+  const bearishMomentum =
+    histogram < 0 || bearishRecovery;
+
+  let momentum = "NEUTRO";
+
+  if (histogram > 0 && macdRising) {
+    momentum = "ALCISTA";
+  } else if (histogram < 0 && macdFalling) {
+    momentum = "BAJISTA";
+  } else if (bullishRecovery) {
+    momentum = "RECUPERACION_ALCISTA";
+  } else if (bearishRecovery) {
+    momentum = "RECUPERACION_BAJISTA";
+  } else if (histogram > 0) {
+    momentum = "ALCISTA_DEBIL";
+  } else if (histogram < 0) {
+    momentum = "BAJISTA_DEBIL";
+  }
 
   return {
     macd,
     signal,
-    histogram: macd - signal
+    histogram,
+    previousMACD,
+    previousSignal,
+    previousHistogram,
+    previous2Histogram,
+    histogramRising,
+    histogramFalling,
+    macdRising,
+    macdFalling,
+    bullishRecovery,
+    bearishRecovery,
+    crossUp,
+    crossDown,
+    bullishMomentum,
+    bearishMomentum,
+    momentum
   };
 }
 
@@ -237,6 +337,7 @@ function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
 
   const last = a1.last;
   const previousClose = a1.previousClose;
+  const macd = a1.macd;
 
   const candleConfirmed = bullish
     ? last.close > last.open && last.close > previousClose
@@ -249,6 +350,14 @@ function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
   const enoughRoom =
     roomToLevel > 0 &&
     roomToLevel >= Math.max(a1.atr * 0.35, last.close * 0.0001);
+
+  const macdConfirmed = bullish
+    ? macd.bullishMomentum
+    : macd.bearishMomentum;
+
+  const macdDescription = bullish
+    ? "MACD con impulso alcista"
+    : "MACD con impulso bajista";
 
   const checks = [
     {
@@ -280,10 +389,8 @@ function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
       ok: ages["1m"] <= FRESHNESS_LIMITS["1m"]
     },
     {
-      name: `MACD con impulso ${bullish ? "positivo" : "negativo"}`,
-      ok: bullish
-        ? a1.macd.histogram > 0
-        : a1.macd.histogram < 0
+      name: macdDescription,
+      ok: macdConfirmed
     }
   ];
 
@@ -541,8 +648,34 @@ export default async function handler(req, res) {
         EMA9: round(a1.ema9, priceDecimals),
         EMA21: round(a1.ema21, priceDecimals),
         MACD: round(a1.macd.macd, priceDecimals),
+        MACDSignal: round(a1.macd.signal, priceDecimals),
         MACDHistogram: round(a1.macd.histogram, priceDecimals),
+        MACDPreviousHistogram: round(a1.macd.previousHistogram, priceDecimals),
         ATR: round(atr, priceDecimals)
+      },
+
+      macdAnalysis: {
+        momentum: a1.macd.momentum,
+        histogramRising: a1.macd.histogramRising,
+        histogramFalling: a1.macd.histogramFalling,
+        macdRising: a1.macd.macdRising,
+        macdFalling: a1.macd.macdFalling,
+        bullishRecovery: a1.macd.bullishRecovery,
+        bearishRecovery: a1.macd.bearishRecovery,
+        crossUp: a1.macd.crossUp,
+        crossDown: a1.macd.crossDown,
+        bullishMomentum: a1.macd.bullishMomentum,
+        bearishMomentum: a1.macd.bearishMomentum,
+        explanation:
+          a1.macd.momentum === "RECUPERACION_ALCISTA"
+            ? "El histograma mejora durante dos velas y la línea MACD sube."
+            : a1.macd.momentum === "RECUPERACION_BAJISTA"
+              ? "El histograma se debilita durante dos velas y la línea MACD baja."
+              : a1.macd.momentum === "ALCISTA"
+                ? "MACD sobre su línea de señal con impulso alcista."
+                : a1.macd.momentum === "BAJISTA"
+                  ? "MACD bajo su línea de señal con impulso bajista."
+                  : "El MACD no muestra todavía una aceleración direccional suficiente."
       },
 
       levels: {
