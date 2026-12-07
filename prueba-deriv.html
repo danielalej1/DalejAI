@@ -4,80 +4,150 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Prueba Deriv - DalejAI</title>
+  <title>DalejAI - Deriv</title>
   <style>
     body {
       background: #081525;
       color: white;
       font-family: Arial, sans-serif;
-      padding: 24px;
+      padding: 22px;
     }
     h2 { color: #35d6c5; }
-    #estado { color: #ffd166; }
-    #precio { font-size: 28px; color: #35d6c5; }
-    #mercados { line-height: 1.8; }
+    select {
+      width: 100%;
+      padding: 14px;
+      border-radius: 9px;
+      background: #14283d;
+      color: white;
+      border: 1px solid #35d6c5;
+      font-size: 16px;
+    }
+    #estado { color: #35d6c5; }
+    #precio {
+      font-size: 36px;
+      color: #35d6c5;
+      font-weight: bold;
+    }
+    .panel {
+      background: #102238;
+      padding: 18px;
+      border-radius: 12px;
+      margin-top: 18px;
+    }
   </style>
 </head>
 <body>
-  <h2>DalejAI - Conexión Deriv</h2>
-  <p id="estado">Conectando...</p>
 
-  <h3>Mercados disponibles</h3>
-  <div id="mercados">Buscando índices...</div>
+  <h2>DalejAI</h2>
+  <p id="estado">Conectando con Deriv...</p>
 
-  <h3>Volatility 100 (1s)</h3>
-  <p id="precio">Esperando precio...</p>
-  <p id="hora"></p>
+  <div class="panel">
+    <h3>Selecciona un índice</h3>
+    <select id="activo" disabled>
+      <option>Buscando mercados...</option>
+    </select>
+  </div>
+
+  <div class="panel">
+    <h3 id="nombre">Precio en directo</h3>
+    <div id="precio">---</div>
+    <p id="hora">Esperando cotización...</p>
+    <p id="simbolo"></p>
+  </div>
 
   <script>
     const estado = document.getElementById("estado");
-    const mercados = document.getElementById("mercados");
+    const activo = document.getElementById("activo");
+    const nombre = document.getElementById("nombre");
     const precio = document.getElementById("precio");
     const hora = document.getElementById("hora");
+    const simboloTexto = document.getElementById("simbolo");
 
     const ws = new WebSocket(
       "wss://api.derivws.com/trading/v1/options/ws/public"
     );
 
+    let mercados = [];
+    let suscripcion = null;
+
     ws.onopen = () => {
       estado.textContent = "Conectado a Deriv";
-      estado.style.color = "#35d6c5";
-
       ws.send(JSON.stringify({
         active_symbols: "brief",
         req_id: 1
       }));
+    };
+
+    function seleccionarMercado(symbol) {
+      if (suscripcion) {
+        ws.send(JSON.stringify({
+          forget: suscripcion
+        }));
+        suscripcion = null;
+      }
+
+      const mercado = mercados.find(m => m.symbol === symbol);
+      if (!mercado) return;
+
+      nombre.textContent = mercado.display_name;
+      simboloTexto.textContent = "Símbolo: " + symbol;
+      precio.textContent = "---";
+      hora.textContent = "Esperando cotización...";
 
       ws.send(JSON.stringify({
-        ticks: "1HZ100V",
+        ticks: symbol,
         subscribe: 1,
         req_id: 2
       }));
-    };
+    }
+
+    activo.addEventListener("change", () => {
+      seleccionarMercado(activo.value);
+    });
 
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
 
+      if (data.error) {
+        estado.textContent = "Error: " + data.error.message;
+        return;
+      }
+
       if (data.msg_type === "active_symbols") {
-        const indices = data.active_symbols.filter(item =>
-          item.display_name &&
-          item.display_name.toLowerCase().includes("volatility")
+        mercados = data.active_symbols.filter(m =>
+          /volatility\s+(10|25|50|75|100)/i.test(m.display_name)
         );
 
-        mercados.innerHTML = indices.map(item =>
-          "<div>" + item.display_name + "</div>"
-        ).join("");
+        mercados.sort((a, b) =>
+          a.display_name.localeCompare(b.display_name)
+        );
+
+        activo.innerHTML = "";
+
+        mercados.forEach(m => {
+          const option = document.createElement("option");
+          option.value = m.symbol;
+          option.textContent = m.display_name;
+          activo.appendChild(option);
+        });
+
+        if (mercados.length > 0) {
+          activo.disabled = false;
+          seleccionarMercado(mercados[0].symbol);
+        } else {
+          estado.textContent = "No se encontraron índices Volatility";
+        }
       }
 
       if (data.msg_type === "tick") {
+        if (data.subscription) {
+          suscripcion = data.subscription.id;
+        }
+
         precio.textContent = data.tick.quote;
         hora.textContent =
           "Última actualización: " +
           new Date(data.tick.epoch * 1000).toLocaleTimeString();
-      }
-
-      if (data.error) {
-        estado.textContent = "Error: " + data.error.message;
       }
     };
 
@@ -87,7 +157,9 @@
 
     ws.onclose = () => {
       estado.textContent = "Conexión cerrada";
+      activo.disabled = true;
     };
   </script>
+
 </body>
 </html>
