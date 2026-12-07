@@ -8,14 +8,13 @@ const ALLOWED_SYMBOLS = [
 ];
 
 const INTERVALS = ["1m", "5m", "15m"];
+const DURATION_OPTIONS = [1, 2, 3, 5];
 
 const INTERVAL_ALIASES = {
   "1min": "1m",
   "5min": "5m",
   "15min": "15m"
 };
-
-const DURATION_OPTIONS = [1, 2, 3, 5];
 
 const FRESHNESS_LIMITS = {
   "1m": 75,
@@ -36,17 +35,12 @@ function ema(values, period) {
   return result;
 }
 
-// Calcula una serie EMA con valores nulos hasta completar el periodo.
 function emaSeries(values, period) {
   const result = Array(values.length).fill(null);
-
   if (values.length < period) return result;
 
   const multiplier = 2 / (period + 1);
-
-  let current = values
-    .slice(0, period)
-    .reduce((a, b) => a + b, 0) / period;
+  let current = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
 
   result[period - 1] = current;
 
@@ -100,8 +94,6 @@ function calculateATR(candles, period = 14) {
   return recent.reduce((a, b) => a + b, 0) / recent.length;
 }
 
-// MACD estándar: EMA12, EMA26 y señal EMA9.
-// También evalúa cruces y aceleración del histograma.
 function calculateMACD(values) {
   if (values.length < 35) {
     throw new Error("No hay suficientes datos para calcular MACD.");
@@ -120,7 +112,6 @@ function calculateMACD(values) {
 
   const validMACD = macdValues.filter(v => v !== null);
   const signalValues = emaSeries(validMACD, 9);
-
   const signalMap = Array(values.length).fill(null);
 
   let signalIndex = 0;
@@ -156,7 +147,6 @@ function calculateMACD(values) {
   const previousMACD = macdValues[previousIndex];
   const previousSignal = signalMap[previousIndex];
   const previousHistogram = histogramValues[previousIndex];
-
   const previous2Histogram = histogramValues[previous2Index];
 
   const histogramRising =
@@ -174,18 +164,13 @@ function calculateMACD(values) {
   const bearishRecovery = histogramFalling && macdFalling;
 
   const crossUp =
-    macd > signal &&
-    previousMACD <= previousSignal;
+    macd > signal && previousMACD <= previousSignal;
 
   const crossDown =
-    macd < signal &&
-    previousMACD >= previousSignal;
+    macd < signal && previousMACD >= previousSignal;
 
-  const bullishMomentum =
-    histogram > 0 || bullishRecovery;
-
-  const bearishMomentum =
-    histogram < 0 || bearishRecovery;
+  const bullishMomentum = histogram > 0 || bullishRecovery;
+  const bearishMomentum = histogram < 0 || bearishRecovery;
 
   let momentum = "NEUTRO";
 
@@ -280,7 +265,6 @@ function getLevels(candles) {
 
 async function getCandles(symbol, interval) {
   const url = `${BASE_URL}?symbol=${symbol}&interval=${interval}&limit=100`;
-
   const response = await fetch(url);
 
   if (!response.ok) {
@@ -327,14 +311,79 @@ function candleAge(candle) {
   );
 }
 
+// Clasifica el contexto multitemporal antes de evaluar la entrada.
+function assessTimeframes(direction, a1, a5, a15) {
+  const trend = direction === "CALL" ? "ALCISTA" : "BAJISTA";
+  const opposite = direction === "CALL" ? "BAJISTA" : "ALCISTA";
+
+  const fiveMatches = a5.trend === trend;
+  const fifteenMatches = a15.trend === trend;
+
+  const fiveOpposes = a5.trend === opposite;
+  const fifteenOpposes = a15.trend === opposite;
+
+  const higherAligned = fiveMatches && fifteenMatches;
+  const higherOpposed = fiveOpposes && fifteenOpposes;
+
+  const partialContradiction =
+    (fiveMatches && fifteenOpposes) ||
+    (fiveOpposes && fifteenMatches);
+
+  const shortTermOpposed = a1.trend === opposite;
+  const shortTermAligned = a1.trend === trend;
+
+  let state = "SIN_ALINEACION";
+  let title = "CONTEXTO SIN ALINEACIÓN";
+  let explanation = "Las temporalidades no muestran una alineación suficiente.";
+
+  if (higherOpposed) {
+    state = "CONTRADICCION_FUERTE";
+    title = "CONTRADICCIÓN MULTITEMPORAL";
+    explanation =
+      `Las temporalidades de 5 y 15 minutos están alineadas en contra del escenario ${direction}.`;
+  } else if (partialContradiction) {
+    state = "CONTRADICCION_PARCIAL";
+    title = "EN OBSERVACIÓN";
+    explanation =
+      "Las temporalidades superiores presentan direcciones diferentes. Se necesita mayor claridad antes de evaluar una entrada.";
+  } else if (higherAligned && shortTermOpposed) {
+    state = "RETROCESO_CORTO_PLAZO";
+    title = "POSIBLE RETROCESO";
+    explanation =
+      "Las temporalidades superiores mantienen la dirección del escenario, pero el minuto muestra movimiento contrario. Se espera una posible recuperación, sin anticipar la entrada.";
+  } else if (higherAligned && shortTermAligned) {
+    state = "ALINEACION_COMPLETA";
+    title = "ALINEACIÓN MULTITEMPORAL";
+    explanation =
+      "Las tres temporalidades muestran la misma dirección.";
+  } else if (higherAligned) {
+    state = "ALINEACION_SUPERIOR";
+    title = "ALINEACIÓN SUPERIOR";
+    explanation =
+      "Las temporalidades superiores coinciden, pero el minuto todavía no confirma dirección.";
+  }
+
+  return {
+    direction,
+    fiveMinuteTrend: a5.trend,
+    fifteenMinuteTrend: a15.trend,
+    oneMinuteTrend: a1.trend,
+    higherAligned,
+    higherOpposed,
+    partialContradiction,
+    shortTermOpposed,
+    shortTermAligned,
+    state,
+    title,
+    explanation
+  };
+}
+
 function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
   const bullish = direction === "CALL";
-
   const trend = bullish ? "ALCISTA" : "BAJISTA";
-  const oppositeTrend = bullish ? "BAJISTA" : "ALCISTA";
 
   const score1 = bullish ? a1.bullish : a1.bearish;
-
   const last = a1.last;
   const previousClose = a1.previousClose;
   const macd = a1.macd;
@@ -354,10 +403,6 @@ function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
   const macdConfirmed = bullish
     ? macd.bullishMomentum
     : macd.bearishMomentum;
-
-  const macdDescription = bullish
-    ? "MACD con impulso alcista"
-    : "MACD con impulso bajista";
 
   const checks = [
     {
@@ -389,49 +434,56 @@ function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
       ok: ages["1m"] <= FRESHNESS_LIMITS["1m"]
     },
     {
-      name: macdDescription,
+      name: `MACD con impulso ${bullish ? "alcista" : "bajista"}`,
       ok: macdConfirmed
     }
   ];
 
   const confirmed = checks.filter(c => c.ok).length;
-
-  const higherTimeframesAligned =
-    a5.trend === trend &&
-    a15.trend === trend;
-
-  const higherTimeframesOpposed =
-    a5.trend === oppositeTrend &&
-    a15.trend === oppositeTrend;
-
-  const shortTermOpposed = a1.trend === oppositeTrend;
+  const context = assessTimeframes(direction, a1, a5, a15);
 
   let state = "ESPERAR";
   let stateTitle = "ESPERAR";
   let explanation = "No hay suficientes condiciones para validar el escenario.";
 
+  // La entrada solo se confirma cuando se cumplen los ocho criterios.
   if (confirmed === checks.length) {
     state = "CONFIRMADA";
     stateTitle = "ENTRADA CONFIRMADA";
     explanation = "Se cumplen todas las confirmaciones técnicas del escenario.";
-  } else if (
-    higherTimeframesOpposed ||
-    ((a5.trend === oppositeTrend || a15.trend === oppositeTrend) &&
-      shortTermOpposed)
-  ) {
+
+  // Las dos temporalidades superiores contradicen el escenario.
+  } else if (context.higherOpposed) {
     state = "INVALIDADA";
     stateTitle = "ESCENARIO INVALIDADO";
-    explanation =
-      "Las tendencias presentan contradicción suficiente para descartar este escenario.";
+    explanation = context.explanation;
+
+  // Una temporalidad superior contradice a la otra.
+  } else if (context.partialContradiction) {
+    state = "OBSERVACION";
+    stateTitle = "EN OBSERVACIÓN";
+    explanation = context.explanation;
+
+  // Las temporalidades superiores coinciden, pero 1m retrocede.
   } else if (
-    higherTimeframesAligned &&
+    context.higherAligned &&
+    context.shortTermOpposed
+  ) {
+    state = "FORMACION";
+    stateTitle = "RETROCESO EN OBSERVACIÓN";
+    explanation =
+      "Las temporalidades superiores mantienen la dirección, pero el minuto presenta un movimiento contrario. Esperar confirmación de recuperación.";
+
+  // Alineación superior y fuerza inicial, pero aún faltan requisitos.
+  } else if (
+    context.higherAligned &&
     score1 >= 3 &&
     confirmed >= 5
   ) {
     state = "FORMACION";
     stateTitle = "SEÑAL EN FORMACIÓN";
     explanation =
-      "Las temporalidades superiores están alineadas, pero todavía faltan confirmaciones para autorizar una entrada.";
+      "Las temporalidades superiores están alineadas. El escenario todavía necesita confirmaciones para autorizar una entrada.";
   }
 
   return {
@@ -443,7 +495,8 @@ function evaluateSetup(direction, a1, a5, a15, ages, levels, allDataFresh) {
     ready: confirmed === checks.length,
     state,
     stateTitle,
-    explanation
+    explanation,
+    timeframeAssessment: context
   };
 }
 
@@ -552,7 +605,6 @@ export default async function handler(req, res) {
         : putSetup;
 
     const signal = selected ? selected.direction : "ESPERAR";
-
     const selectedSetup = selected || strongest;
 
     const confidenceScore = Math.round(
@@ -575,20 +627,15 @@ export default async function handler(req, res) {
 
     const reason = selected
       ? `Las ocho condiciones técnicas están confirmadas para ${selected.direction}.`
-      : selectedSetup.state === "INVALIDADA"
-        ? selectedSetup.explanation
-        : `Faltan ${selectedSetup.pending.length} confirmaciones. ${selectedSetup.pending.join("; ")}.`;
+      : selectedSetup.explanation;
 
     const confidenceLabel =
       confidenceScore >= 87 ? "FUERTE" :
       confidenceScore >= 62 ? "MODERADA" :
       "DÉBIL";
 
-    const priceDecimals = symbol === "BTCUSDT" ||
-      symbol === "ETHUSDT" ||
-      symbol === "BNBUSDT"
-        ? 2
-        : 8;
+    const priceDecimals =
+      ["BTCUSDT", "ETHUSDT", "BNBUSDT"].includes(symbol) ? 2 : 8;
 
     const result = {
       success: true,
@@ -676,6 +723,11 @@ export default async function handler(req, res) {
                 : a1.macd.momentum === "BAJISTA"
                   ? "MACD bajo su línea de señal con impulso bajista."
                   : "El MACD no muestra todavía una aceleración direccional suficiente."
+      },
+
+      multiTimeframeAssessment: {
+        CALL: callSetup.timeframeAssessment,
+        PUT: putSetup.timeframeAssessment
       },
 
       levels: {
