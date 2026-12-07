@@ -2,201 +2,182 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DalejAI - Inteligencia Artificial</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{
-  font-family:Arial,sans-serif;
-  background:#080d19;
-  color:#fff;
-  min-height:100vh;
-}
-header{
-  padding:25px 20px;
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  border-bottom:1px solid #202a3b;
-}
-.logo{font-size:25px;font-weight:800;letter-spacing:-1px}
-.logo span{color:#35d6bb}
-.free{
-  background:#12372f;
-  color:#4ee5c1;
-  padding:8px 13px;
-  border-radius:20px;
-  font-size:12px;
-  font-weight:bold;
-}
-main{max-width:750px;margin:auto;padding:30px 20px}
-.hero{text-align:center;padding:35px 0}
-.hero h1{
-  font-size:36px;
-  line-height:1.15;
-  margin-bottom:15px;
-}
-.hero h1 span{color:#35d6bb}
-.hero p{color:#9caabd;font-size:15px;line-height:1.6}
-.section-title{font-size:18px;margin:30px 0 16px}
-.tools{
-  display:grid;
-  grid-template-columns:repeat(2,1fr);
-  gap:13px;
-}
-.tool{
-  background:#111a2a;
-  border:1px solid #263349;
-  border-radius:16px;
-  padding:19px;
-  cursor:pointer;
-  transition:.2s;
-}
-.tool:active{transform:scale(.97)}
-.tool.active{border-color:#35d6bb;background:#142b32}
-.emoji{font-size:27px;margin-bottom:13px}
-.tool h3{font-size:15px;margin-bottom:7px}
-.tool p{font-size:12px;color:#9caabd;line-height:1.5}
-.chat{
-  background:#111a2a;
-  border:1px solid #263349;
-  border-radius:18px;
-  padding:18px;
-  margin-top:25px;
-}
-.chat h2{font-size:18px;margin-bottom:12px}
-.chat p{font-size:13px;color:#9caabd;margin-bottom:15px}
-textarea{
-  width:100%;
-  min-height:105px;
-  resize:vertical;
-  border:1px solid #33445b;
-  background:#080d19;
-  color:white;
-  border-radius:12px;
-  padding:14px;
-  font-size:14px;
-  outline:none;
-}
-textarea:focus{border-color:#35d6bb}
-button{
-  width:100%;
-  margin-top:12px;
-  padding:15px;
-  border:0;
-  border-radius:12px;
-  background:#35d6bb;
-  color:#07131b;
-  font-size:15px;
-  font-weight:bold;
-  cursor:pointer;
-}
-.notice{
-  display:none;
-  color:#ffd27d;
-  font-size:13px;
-  margin-top:12px;
-  line-height:1.5;
-}
-footer{
-  text-align:center;
-  color:#718096;
-  font-size:12px;
-  padding:35px 15px;
-}
-@media(max-width:380px){
-  .hero h1{font-size:30px}
-  main{padding:20px 15px}
-}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DalejAI</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 22px 16px;
+      background: #07111f;
+      color: #f4f7fb;
+      font-family: Arial, sans-serif;
+    }
+    .app { max-width: 480px; margin: auto; }
+    header { text-align: center; margin-bottom: 26px; }
+    h1 { font-size: 30px; margin: 0; letter-spacing: 1px; }
+    h1 span { color: #20d6c2; }
+    .tag {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 7px 13px;
+      border: 1px solid #20d6c2;
+      border-radius: 30px;
+      color: #20d6c2;
+      font-size: 12px;
+    }
+    .panel {
+      background: #101e30;
+      border: 1px solid #20344c;
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+    select {
+      width: 100%;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid #29445d;
+      background: #091727;
+      color: white;
+      font-size: 15px;
+      outline: none;
+    }
+    .hint { color: #91a5bb; font-size: 12px; margin-top: 9px; }
+    button {
+      width: 100%;
+      padding: 16px;
+      border: 0;
+      border-radius: 11px;
+      background: #20cbb8;
+      color: #06151d;
+      font-size: 16px;
+      font-weight: bold;
+      margin-top: 5px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .6; }
+    #result {
+      display: none;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+    .notice {
+      color: #ffc96b;
+      background: #2b2519;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-top: 12px;
+    }
+    footer {
+      text-align: center;
+      color: #71859b;
+      font-size: 11px;
+      margin-top: 24px;
+    }
+  </style>
 </head>
 <body>
+  <main class="app">
+    <header>
+      <h1>Dalej<span>AI</span></h1>
+      <div class="tag">100% GRATIS · POCKET OPTION</div>
+    </header>
 
-<header>
-  <div class="logo">Dalej<span>AI</span></div>
-  <div class="free">100% GRATIS</div>
-</header>
+    <section class="panel">
+      <label for="timeframe">1. Temporalidad del gráfico</label>
+      <select id="timeframe">
+        <option value="5 segundos">5 segundos</option>
+        <option value="15 segundos">15 segundos</option>
+        <option value="30 segundos">30 segundos</option>
+        <option value="1 minuto" selected>1 minuto</option>
+        <option value="2 minutos">2 minutos</option>
+        <option value="5 minutos">5 minutos</option>
+        <option value="15 minutos">15 minutos</option>
+        <option value="30 minutos">30 minutos</option>
+        <option value="1 hora">1 hora</option>
+      </select>
+      <p class="hint">Selecciona el tiempo de cada vela de tu gráfico.</p>
+    </section>
 
-<main>
-  <section class="hero">
-    <h1>El poder de la IA<br><span>en tus manos.</span></h1>
-    <p>Descubre nuevas posibilidades con DalejAI.<br>
-    Tu espacio de inteligencia artificial gratuito.</p>
-  </section>
+    <section class="panel">
+      <label for="duration">2. Duración de la operación</label>
+      <select id="duration">
+        <option value="30 segundos">30 segundos</option>
+        <option value="1 minuto" selected>1 minuto</option>
+        <option value="2 minutos">2 minutos</option>
+        <option value="3 minutos">3 minutos</option>
+        <option value="5 minutos">5 minutos</option>
+        <option value="10 minutos">10 minutos</option>
+        <option value="15 minutos">15 minutos</option>
+      </select>
+      <p class="hint">Selecciona cuánto tiempo duraría la operación.</p>
+    </section>
 
-  <h2 class="section-title">Explora nuestras herramientas</h2>
+    <section class="panel">
+      <label for="asset">3. Activo que deseas analizar</label>
+      <select id="asset">
+        <option value="">Selecciona un activo</option>
+        <option>EUR/USD</option>
+        <option>GBP/USD</option>
+        <option>USD/JPY</option>
+        <option>EUR/JPY</option>
+        <option>Bitcoin</option>
+        <option>Ethereum</option>
+        <option>Otro activo</option>
+      </select>
+      <p class="hint">La selección por sí sola no obtiene precios en vivo.</p>
+    </section>
 
-  <section class="tools">
-    <div class="tool active" data-tool="Asistente IA">
-      <div class="emoji">🤖</div>
-      <h3>Asistente IA</h3>
-      <p>Pregunta, aprende y encuentra respuestas.</p>
-    </div>
+    <button id="analyze" onclick="analyze()">ANALIZAR MERCADO</button>
 
-    <div class="tool" data-tool="Redactor IA">
-      <div class="emoji">✍️</div>
-      <h3>Redactor IA</h3>
-      <p>Crea textos y mejora tus ideas.</p>
-    </div>
+    <section class="panel" id="result">
+      <strong>Configuración seleccionada</strong>
+      <p id="summary"></p>
+      <div class="notice">
+        El análisis en vivo todavía no está conectado. DalejAI no debe inventar señales CALL o PUT.
+      </div>
+    </section>
 
-    <div class="tool" data-tool="Generador de ideas">
-      <div class="emoji">💡</div>
-      <h3>Generador de ideas</h3>
-      <p>Desarrolla proyectos y encuentra inspiración.</p>
-    </div>
+    <footer>
+      DalejAI · Asistente de análisis de mercados<br>
+      El trading de opciones binarias implica un alto riesgo.
+    </footer>
+  </main>
 
-    <div class="tool" data-tool="Traductor IA">
-      <div class="emoji">🌎</div>
-      <h3>Traductor IA</h3>
-      <p>Traduce y comprende otros idiomas.</p>
-    </div>
-  </section>
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+    }
 
-  <section class="chat">
-    <h2 id="chatTitle">🤖 Asistente IA</h2>
-    <p>Selecciona una herramienta y escribe lo que necesitas.</p>
-    <textarea id="prompt" placeholder="Escribe tu pregunta aquí..."></textarea>
-    <button id="send">Comenzar</button>
-    <div class="notice" id="notice">
-      La interfaz está preparada. El siguiente paso será conectar el motor de inteligencia artificial para activar las respuestas.
-    </div>
-  </section>
-</main>
+    function analyze() {
+      const timeframe = document.getElementById("timeframe").value;
+      const duration = document.getElementById("duration").value;
+      const asset = document.getElementById("asset").value;
 
-<footer>
-  DalejAI © 2026 · Inteligencia artificial para todos.
-  <br><br>Gratis para todos, sin suscripciones.
-</footer>
+      if (!asset) {
+        alert("Selecciona primero un activo.");
+        return;
+      }
 
-<script>
-const tg = window.Telegram?.WebApp;
-if(tg){
-  tg.ready();
-  tg.expand();
-}
+      document.getElementById("summary").textContent =
+        "Activo: " + asset +
+        " · Gráfico: " + timeframe +
+        " · Duración: " + duration;
 
-let selectedTool = "Asistente IA";
-
-document.querySelectorAll(".tool").forEach(tool=>{
-  tool.addEventListener("click",()=>{
-    document.querySelectorAll(".tool").forEach(t=>t.classList.remove("active"));
-    tool.classList.add("active");
-    selectedTool = tool.dataset.tool;
-    document.getElementById("chatTitle").textContent = "✨ " + selectedTool;
-    document.getElementById("notice").style.display = "none";
-  });
-});
-
-document.getElementById("send").addEventListener("click",()=>{
-  const prompt = document.getElementById("prompt").value.trim();
-  if(!prompt){
-    document.getElementById("prompt").focus();
-    return;
-  }
-  document.getElementById("notice").style.display = "block";
-});
-</script>
+      document.getElementById("result").style.display = "block";
+    }
+  </script>
 </body>
 </html>
