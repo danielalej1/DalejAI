@@ -9,17 +9,19 @@ export default async function handler(req, res) {
 
   const symbol = req.query.symbol || "EUR/USD";
   const selectedInterval = req.query.interval || "1min";
+  const duration = Number(req.query.duration || 1);
 
   const allowedSymbols = [
-    "EUR/USD",
-    "GBP/USD",
-    "USD/JPY",
-    "AUD/USD",
-    "USD/CAD",
-    "EUR/GBP"
+    "EUR/USD", "GBP/USD", "USD/JPY",
+    "AUD/USD", "USD/CAD", "EUR/GBP"
   ];
 
   const intervals = ["1min", "5min", "15min"];
+  const secondsByInterval = {
+    "1min": 60,
+    "5min": 300,
+    "15min": 900
+  };
 
   if (!allowedSymbols.includes(symbol)) {
     return res.status(400).json({
@@ -35,6 +37,13 @@ export default async function handler(req, res) {
     });
   }
 
+  if (![1, 2, 3, 5].includes(duration)) {
+    return res.status(400).json({
+      success: false,
+      error: "Duración no permitida"
+    });
+  }
+
   const apiKey = process.env.TWELVE_DATA_API_KEY;
 
   if (!apiKey) {
@@ -43,12 +52,6 @@ export default async function handler(req, res) {
       error: "Falta configurar TWELVE_DATA_API_KEY"
     });
   }
-
-  const secondsByInterval = {
-    "1min": 60,
-    "5min": 300,
-    "15min": 900
-  };
 
   try {
     const results = await Promise.all(
@@ -79,58 +82,87 @@ export default async function handler(req, res) {
       five.trend === "BAJISTA";
 
     const bullishEntry =
+      one.trend === "ALCISTA" &&
       one.bullishScore >= 5 &&
       one.bullishScore > one.bearishScore &&
       one.bullishCandle;
 
     const bearishEntry =
+      one.trend === "BAJISTA" &&
       one.bearishScore >= 5 &&
       one.bearishScore > one.bullishScore &&
       one.bearishCandle;
 
     const bullishBlocked =
-      one.nearResistance ||
-      five.nearResistance;
+      one.nearResistance || five.nearResistance;
 
     const bearishBlocked =
-      one.nearSupport ||
-      five.nearSupport;
+      one.nearSupport || five.nearSupport;
+
+    const freshness = {};
+
+    for (const interval of intervals) {
+      const market = markets[interval];
+      const maximumAge = secondsByInterval[interval] * 2;
+
+      freshness[interval] = {
+        ageSeconds: market.ageSeconds,
+        maximumAgeSeconds: maximumAge,
+        fresh: market.ageSeconds <= maximumAge,
+        status: market.ageSeconds <= maximumAge
+          ? "ACTUALIZADO"
+          : "ATRASADO"
+      };
+    }
+
+    const allDataFresh = intervals.every(
+      interval => freshness[interval].fresh
+    );
 
     let signal = "ESPERAR";
     let entry = "ESPERAR CONFIRMACIÓN";
     let reason = "Las temporalidades todavía no coinciden";
 
-    if (bullishTrend && bullishEntry && !bullishBlocked) {
+    if (!allDataFresh) {
+      reason = "Datos desactualizados: no se permite generar una entrada";
+    } else if (
+      bullishTrend &&
+      bullishEntry &&
+      !bullishBlocked
+    ) {
       signal = "CALL";
-      reason = "Tendencia alcista confirmada en 15 y 5 minutos, con confirmación en 1 minuto";
-    } else if (bearishTrend && bearishEntry && !bearishBlocked) {
+      reason = "Tendencia alcista confirmada en 15, 5 y 1 minuto";
+    } else if (
+      bearishTrend &&
+      bearishEntry &&
+      !bearishBlocked
+    ) {
       signal = "PUT";
-      reason = "Tendencia bajista confirmada en 15 y 5 minutos, con confirmación en 1 minuto";
+      reason = "Tendencia bajista confirmada en 15, 5 y 1 minuto";
+    } else if (
+      fifteen.trend !== "MIXTA" &&
+      five.trend !== "MIXTA" &&
+      fifteen.trend !== five.trend
+    ) {
+      reason = "Las temporalidades de 15 y 5 minutos se contradicen";
     } else if (bullishTrend && bullishBlocked) {
       reason = "Tendencia alcista, pero el precio está cerca de una resistencia";
     } else if (bearishTrend && bearishBlocked) {
       reason = "Tendencia bajista, pero el precio está cerca de un soporte";
-    } else if (
-      fifteen.trend === "ALCISTA" &&
-      five.trend === "BAJISTA"
-    ) {
-      reason = "Las temporalidades de 15 y 5 minutos se contradicen";
-    } else if (
-      fifteen.trend === "BAJISTA" &&
-      five.trend === "ALCISTA"
-    ) {
-      reason = "Las temporalidades de 15 y 5 minutos se contradicen";
+    } else if (bullishTrend && one.trend !== "ALCISTA") {
+      reason = "Las temporalidades mayores son alcistas, pero 1 minuto no confirma";
+    } else if (bearishTrend && one.trend !== "BAJISTA") {
+      reason = "Las temporalidades mayores son bajistas, pero 1 minuto no confirma";
     } else if (bullishTrend && !bullishEntry) {
       reason = "Tendencia alcista, esperando confirmación de entrada en 1 minuto";
     } else if (bearishTrend && !bearishEntry) {
       reason = "Tendencia bajista, esperando confirmación de entrada en 1 minuto";
     }
 
-    const now = Math.floor(Date.now() / 1000);
-    const entryAge = one.ageSeconds;
+    const entryWindowSeconds = 15;
 
     if (signal !== "ESPERAR") {
-      if (entryAge <= 15) {
+      if (one.ageSeconds <= entryWindowSeconds) {
         entry = "ENTRAR AHORA";
       } else {
         signal = "ESPERAR";
@@ -139,6 +171,19 @@ export default async function handler(req, res) {
       }
     }
 
+    const durationAssessment = {
+      minutes: duration,
+      confirmationTimeframe: "1min",
+      contextTimeframes: ["5min", "15min"],
+      entryWindowSeconds,
+      description:
+        duration === 1
+          ? "Vencimiento de 1 minuto: exige confirmación reciente y alineación multitemporal."
+          : duration <= 3
+            ? "Vencimiento de 2 a 3 minutos: exige confirmación en 1 minuto y tendencia alineada en 5 y 15 minutos."
+            : "Vencimiento de 5 minutos: exige confirmación en 1 minuto y tendencia alineada en 5 y 15 minutos."
+    };
+
     const selected = markets[selectedInterval];
 
     return res.status(200).json({
@@ -146,6 +191,8 @@ export default async function handler(req, res) {
       provider: "Twelve Data",
       symbol,
       interval: selectedInterval,
+      durationMinutes: duration,
+
       signal,
       entry,
       reason,
@@ -177,27 +224,34 @@ export default async function handler(req, res) {
       ageSeconds: selected.ageSeconds,
       updatedAt: new Date().toISOString(),
 
+      dataFreshness: freshness,
+      allDataFresh,
+      durationAssessment,
+
       multiTimeframe: {
         "1min": {
           trend: one.trend,
           bullish: one.bullishScore,
           bearish: one.bearishScore,
           nearResistance: one.nearResistance,
-          nearSupport: one.nearSupport
+          nearSupport: one.nearSupport,
+          ageSeconds: one.ageSeconds
         },
         "5min": {
           trend: five.trend,
           bullish: five.bullishScore,
           bearish: five.bearishScore,
           nearResistance: five.nearResistance,
-          nearSupport: five.nearSupport
+          nearSupport: five.nearSupport,
+          ageSeconds: five.ageSeconds
         },
         "15min": {
           trend: fifteen.trend,
           bullish: fifteen.bullishScore,
           bearish: fifteen.bearishScore,
           nearResistance: fifteen.nearResistance,
-          nearSupport: fifteen.nearSupport
+          nearSupport: fifteen.nearSupport,
+          ageSeconds: fifteen.ageSeconds
         }
       }
     });
@@ -209,7 +263,6 @@ export default async function handler(req, res) {
     });
   }
 }
-
 
 async function getMarketData(symbol, interval, apiKey) {
   const url = new URL(
@@ -225,7 +278,9 @@ async function getMarketData(symbol, interval, apiKey) {
   const response = await fetch(url.toString());
 
   if (!response.ok) {
-    throw new Error("Error consultando Twelve Data: " + response.status);
+    throw new Error(
+      "Error consultando Twelve Data: " + response.status
+    );
   }
 
   const data = await response.json();
@@ -258,7 +313,6 @@ async function getMarketData(symbol, interval, apiKey) {
     .sort((a, b) => a.time - b.time);
 }
 
-
 function calculateEMA(values, period) {
   if (values.length < period) return [];
 
@@ -272,15 +326,12 @@ function calculateEMA(values, period) {
   result[period - 1] = ema;
 
   for (let i = period; i < values.length; i++) {
-    ema =
-      (values[i] - ema) * multiplier + ema;
-
+    ema = (values[i] - ema) * multiplier + ema;
     result[i] = ema;
   }
 
   return result;
 }
-
 
 function calculateRSI(values, period = 14) {
   if (values.length <= period) return null;
@@ -301,23 +352,18 @@ function calculateRSI(values, period = 14) {
   for (let i = period + 1; i < values.length; i++) {
     const change = values[i] - values[i - 1];
 
-    const gain = Math.max(change, 0);
-    const loss = Math.max(-change, 0);
-
     averageGain =
-      (averageGain * (period - 1) + gain) / period;
+      (averageGain * (period - 1) + Math.max(change, 0)) / period;
 
     averageLoss =
-      (averageLoss * (period - 1) + loss) / period;
+      (averageLoss * (period - 1) + Math.max(-change, 0)) / period;
   }
 
   if (averageLoss === 0) return 100;
 
   const rs = averageGain / averageLoss;
-
   return 100 - 100 / (1 + rs);
 }
-
 
 function calculateATR(candles, period = 14) {
   if (candles.length < period + 1) return null;
@@ -343,7 +389,6 @@ function calculateATR(candles, period = 14) {
     recent.length;
 }
 
-
 function analyzeCandles(allCandles, seconds) {
   const now = Math.floor(Date.now() / 1000);
 
@@ -361,7 +406,6 @@ function analyzeCandles(allCandles, seconds) {
 
   const ema9Series = calculateEMA(closes, 9);
   const ema21Series = calculateEMA(closes, 21);
-
   const macdFast = calculateEMA(closes, 12);
   const macdSlow = calculateEMA(closes, 26);
 
@@ -388,8 +432,7 @@ function analyzeCandles(allCandles, seconds) {
   const histogram = macd - macdSignal;
 
   const previousHistogram =
-    validMacd[validMacd.length - 2] -
-    previousMacdSignal;
+    validMacd[validMacd.length - 2] - previousMacdSignal;
 
   const rsi = calculateRSI(closes);
   const atr = calculateATR(candles);
@@ -399,16 +442,10 @@ function analyzeCandles(allCandles, seconds) {
 
   const last = candles[candles.length - 1];
   const previous = candles[candles.length - 2];
-
   const recent = candles.slice(-20);
 
-  const support = Math.min(
-    ...recent.map(c => c.low)
-  );
-
-  const resistance = Math.max(
-    ...recent.map(c => c.high)
-  );
+  const support = Math.min(...recent.map(c => c.low));
+  const resistance = Math.max(...recent.map(c => c.high));
 
   const nearSupport =
     atr !== null &&
@@ -461,14 +498,6 @@ function analyzeCandles(allCandles, seconds) {
     0,
     now - (last.time + seconds)
   );
-
-  if (ageSeconds > seconds * 2) {
-    throw new Error(
-      "Los datos de " +
-      seconds +
-      " segundos por vela están demasiado atrasados"
-    );
-  }
 
   return {
     trend,
