@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#080d19">
-<title>DalejAI NEXUS</title>
+<title>DalejAI NEXUS · Market Intelligence</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
 
 <style>
@@ -103,6 +103,35 @@ background:rgba(54,169,255,.08);filter:blur(45px);pointer-events:none
 .footer{text-align:center;color:#60718b;font-size:10px;line-height:1.7;margin-top:22px}
 .footer b{color:#a9bad3}
 #toast{color:var(--gold);font-size:11px;text-align:center;margin-top:10px;min-height:15px}
+
+/* NEXUS INTELLIGENCE */
+.intel-grid{display:grid;grid-template-columns:.85fr 1.15fr;gap:15px}
+.confidence-card,.rsi-card,.check-card{
+background:rgba(5,13,25,.48);border:1px solid var(--line);
+border-radius:15px;padding:17px
+}
+.confidence-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.confidence-top span,.mini-label{font-size:10px;color:var(--muted);letter-spacing:1px;font-weight:800}
+.confidence-number{font-size:39px;font-weight:900;margin:13px 0 3px;letter-spacing:-1px}
+.confidence-number small{font-size:17px;color:var(--muted)}
+.confidence-bar{height:9px;background:#1b2940;border-radius:20px;overflow:hidden;margin:13px 0}
+.confidence-fill{height:100%;width:0;background:linear-gradient(90deg,#2588ff,#48e2ff,#30e0a1);border-radius:20px;transition:width .5s}
+.confidence-caption{font-size:11px;color:var(--muted);line-height:1.5}
+.confidence-label{font-size:11px;color:var(--cyan);font-weight:800}
+.rsi-card{display:flex;flex-direction:column;justify-content:center}
+.rsi-status{font-size:20px;font-weight:900;margin:12px 0 7px;color:var(--green)}
+.rsi-status.overbought{color:var(--red)}
+.rsi-status.oversold{color:var(--cyan)}
+.rsi-reading{font-size:12px;color:var(--muted)}
+.rsi-alert{font-size:11px;line-height:1.6;color:#b5c4d9;margin-top:10px}
+.check-list{display:grid;gap:9px}
+.check-item{display:flex;align-items:flex-start;gap:9px;padding:10px 11px;background:rgba(5,13,25,.4);border:1px solid var(--line);border-radius:10px;font-size:11px;line-height:1.45}
+.check-icon{font-weight:900;min-width:15px}
+.check-item.ok .check-icon{color:var(--green)}
+.check-item.pending .check-icon{color:var(--gold)}
+.check-summary{color:var(--muted);font-size:11px;margin:0 0 12px}
+.check-direction{color:var(--cyan);font-weight:800}
+.small-note{font-size:10px;color:var(--muted);line-height:1.6;margin-top:11px}
 @media(max-width:700px){
 .app{padding:17px 12px 35px}
 .grid-main{grid-template-columns:1fr}
@@ -112,6 +141,7 @@ background:rgba(54,169,255,.08);filter:blur(45px);pointer-events:none
 .signal-card{min-height:230px}
 .metrics{grid-template-columns:repeat(2,1fr)}
 .panel{padding:15px}
+.intel-grid{grid-template-columns:1fr}
 }
 @media(max-width:370px){
 .brand h1{font-size:17px}
@@ -123,7 +153,6 @@ background:rgba(54,169,255,.08);filter:blur(45px);pointer-events:none
 
 <body>
 <div class="app">
-
 <header>
 <div class="brand">
 <div class="logo">
@@ -209,7 +238,37 @@ background:rgba(54,169,255,.08);filter:blur(45px);pointer-events:none
 </div>
 
 <section class="panel">
-<div class="panel-title">03 / Indicadores técnicos</div>
+<div class="panel-title">03 / Inteligencia de entrada</div>
+<div class="intel-grid">
+<div class="confidence-card">
+<div class="confidence-top">
+<span>CONFIANZA TÉCNICA</span>
+<span class="confidence-label" id="confidenceLabel">SIN DATOS</span>
+</div>
+<div class="confidence-number"><span id="confidenceScore">—</span><small>/100</small></div>
+<div class="confidence-bar"><div class="confidence-fill" id="confidenceFill"></div></div>
+<div class="confidence-caption" id="confidenceCaption">Ejecuta un análisis para calcular los criterios cumplidos.</div>
+<div class="small-note">Este indicador mide criterios técnicos cumplidos. No representa una probabilidad de ganancia.</div>
+</div>
+<div class="rsi-card">
+<div class="mini-label">ALERTA DE MOMENTUM · RSI 14</div>
+<div class="rsi-status" id="rsiStatus">ESPERANDO DATOS</div>
+<div class="rsi-reading">Valor RSI: <strong id="rsiReading">—</strong></div>
+<div class="rsi-alert" id="rsiAlert">La alerta aparecerá después del análisis.</div>
+</div>
+</div>
+</section>
+
+<section class="panel">
+<div class="panel-title">04 / Confirmaciones de entrada</div>
+<p class="check-summary" id="checkSummary">Esperando análisis técnico.</p>
+<div class="check-list" id="checkList">
+<div class="check-item pending"><span class="check-icon">○</span><span>Las condiciones de entrada aparecerán aquí.</span></div>
+</div>
+</section>
+
+<section class="panel">
+<div class="panel-title">05 / Indicadores técnicos</div>
 <div class="metrics">
 <div class="metric"><span>RSI · 14</span><strong id="rsi">—</strong></div>
 <div class="metric"><span>EMA · 9</span><strong id="ema9">—</strong></div>
@@ -223,7 +282,7 @@ background:rgba(54,169,255,.08);filter:blur(45px);pointer-events:none
 </section>
 
 <section class="panel">
-<div class="panel-title">04 / Confirmación multitemporal</div>
+<div class="panel-title">06 / Confirmación multitemporal</div>
 <div class="tf-grid">
 <div class="tf"><span>1 MINUTO</span><strong id="tf1" class="neutral">PENDIENTE</strong></div>
 <div class="tf"><span>5 MINUTOS</span><strong id="tf5" class="neutral">PENDIENTE</strong></div>
@@ -232,7 +291,7 @@ background:rgba(54,169,255,.08);filter:blur(45px);pointer-events:none
 </section>
 
 <section class="panel">
-<div class="panel-title">05 / Estado de los datos</div>
+<div class="panel-title">07 / Estado de los datos</div>
 <div class="fresh-grid">
 <div class="fresh">Datos 1 minuto<strong id="fresh1">—</strong></div>
 <div class="fresh">Datos 5 minutos<strong id="fresh5">—</strong></div>
@@ -309,6 +368,72 @@ function resetResults(){
 ["rsi","ema9","ema21","macd","atr","histogram","support","resistance"].forEach(id=>setText(id,"—"));
 ["tf1","tf5","tf15"].forEach(id=>setTrend(id,"PENDIENTE"));
 ["fresh1","fresh5","fresh15"].forEach(id=>setText(id,"—"));
+setText("confidenceScore","—");
+setText("confidenceLabel","SIN DATOS");
+setText("confidenceCaption","Ejecuta un análisis para calcular los criterios cumplidos.");
+$("confidenceFill").style.width="0%";
+setText("rsiStatus","ESPERANDO DATOS");
+$("rsiStatus").className="rsi-status";
+setText("rsiReading","—");
+setText("rsiAlert","La alerta aparecerá después del análisis.");
+setText("checkSummary","Esperando análisis técnico.");
+$("checkList").innerHTML='<div class="check-item pending"><span class="check-icon">○</span><span>Las condiciones de entrada aparecerán aquí.</span></div>';
+}
+
+function renderIntelligence(data){
+const confidence=data.confidence||{};
+const score=Number(confidence.score);
+
+if(Number.isFinite(score)){
+setText("confidenceScore",score);
+setText("confidenceLabel",confidence.label||"CALCULADA");
+$("confidenceFill").style.width=Math.max(0,Math.min(100,score))+"%";
+setText("confidenceCaption",
+`${confidence.confirmed??0} de ${confidence.total??0} criterios técnicos confirmados para ${confidence.directionEvaluated||"el escenario evaluado"}.`
+);
+}
+
+const status=String(data.rsiStatus||"NORMAL").toUpperCase();
+const statusEl=$("rsiStatus");
+statusEl.textContent=status;
+statusEl.className="rsi-status";
+if(status==="SOBRECOMPRA")statusEl.classList.add("overbought");
+if(status==="SOBREVENTA")statusEl.classList.add("oversold");
+
+setText("rsiReading",number(data.indicators?.RSI));
+setText("rsiAlert",data.rsiAlert||"Sin alerta RSI disponible.");
+
+const checklist=data.entryChecklist||{};
+const checks=Array.isArray(checklist.checks)?checklist.checks:[];
+const list=$("checkList");
+list.innerHTML="";
+
+if(checks.length){
+checks.forEach(item=>{
+const row=document.createElement("div");
+row.className="check-item "+(item.ok?"ok":"pending");
+
+const icon=document.createElement("span");
+icon.className="check-icon";
+icon.textContent=item.ok?"✓":"○";
+
+const label=document.createElement("span");
+label.textContent=item.name||"Condición técnica";
+
+row.append(icon,label);
+list.appendChild(row);
+});
+
+setText("checkSummary",
+`${checklist.confirmed??0} de ${checklist.total??checks.length} confirmaciones · Escenario ${checklist.directionEvaluated||"evaluado"}`
+);
+}else{
+const row=document.createElement("div");
+row.className="check-item pending";
+row.textContent="No se recibieron confirmaciones detalladas.";
+list.appendChild(row);
+setText("checkSummary","Lista de confirmaciones no disponible.");
+}
 }
 
 async function analyze(){
@@ -388,18 +513,15 @@ setText("ema21",number(ind.EMA21));
 setText("macd",number(ind.MACD));
 setText("atr",number(ind.ATR));
 setText("histogram",number(ind.MACDHistogram));
-
 setText("support",number(levels.support));
 setText("resistance",number(levels.resistance));
 
 const mt=data.multiTimeframe||{};
-
 setTrend("tf1",mt["1m"]?.trend);
 setTrend("tf5",mt["5m"]?.trend);
 setTrend("tf15",mt["15m"]?.trend);
 
 const freshness=data.dataFreshness||{};
-
 setText("fresh1",ageText(freshness["1m"]));
 setText("fresh5",ageText(freshness["5m"]));
 setText("fresh15",ageText(freshness["15m"]));
@@ -413,6 +535,8 @@ data.allDataFresh===true
 setText("durationMessage",
 data.durationAssessment||("Duración seleccionada: "+duration+" minuto(s).")
 );
+
+renderIntelligence(data);
 
 showError("Consulta completada · Binance · "+candles.length+" velas");
 
