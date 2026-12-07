@@ -4,413 +4,845 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DalejAI - Analizador de mercados</title>
+  <meta name="theme-color" content="#080d1b">
+  <title>DalejAI | Analizador de Mercados</title>
+
   <script src="https://unpkg.com/lightweight-charts@4.2.2/dist/lightweight-charts.standalone.production.js"></script>
+
   <style>
+    :root {
+      --bg: #080d1b;
+      --panel: #10182b;
+      --panel2: #131f36;
+      --border: rgba(111, 148, 220, .16);
+      --blue: #36c9ff;
+      --purple: #8b5cf6;
+      --gold: #f5c76b;
+      --green: #20d9a0;
+      --red: #ff5577;
+      --muted: #8291ad;
+      --white: #edf4ff;
+    }
+
     * { box-sizing: border-box; }
 
     body {
       margin: 0;
-      padding: 18px;
-      background: #080d18;
-      color: #fff;
-      font-family: Arial, sans-serif;
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 15% 0%, rgba(54,201,255,.12), transparent 35%),
+        radial-gradient(ellipse at 90% 15%, rgba(139,92,246,.13), transparent 35%),
+        var(--bg);
+      color: var(--white);
+      font-family: Inter, system-ui, -apple-system, sans-serif;
     }
 
-    .container { max-width: 850px; margin: auto; }
+    button, select { font: inherit; }
 
-    header { text-align: center; margin-bottom: 22px; }
+    .app {
+      width: min(1250px, 100%);
+      margin: auto;
+      padding: 22px;
+    }
 
-    h1 { color: #38bdf8; margin-bottom: 5px; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 30px;
+    }
 
-    .subtitle {
-      color: #94a3b8;
-      font-size: 12px;
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo {
+      width: 48px;
+      height: 48px;
+      filter: drop-shadow(0 0 12px rgba(54,201,255,.35));
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-size: 23px;
+      font-weight: 850;
+      letter-spacing: -.8px;
+    }
+
+    .brand-name span {
+      background: linear-gradient(90deg, var(--blue), #a78bfa);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .brand-sub {
+      font-size: 9px;
+      color: var(--muted);
       letter-spacing: 2px;
+      margin-top: 3px;
     }
 
-    .panel {
-      background: #111b2d;
-      border: 1px solid #26364f;
-      border-radius: 14px;
-      padding: 16px;
-      margin-bottom: 16px;
+    .connection {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid rgba(32,217,160,.25);
+      background: rgba(32,217,160,.07);
+      color: var(--green);
+      border-radius: 30px;
+      padding: 9px 13px;
+      font-size: 11px;
+      font-weight: 700;
     }
 
-    label {
-      display: block;
-      color: #aabbd2;
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+
+    .hero {
+      margin-bottom: 22px;
+    }
+
+    .eyebrow {
+      color: var(--blue);
+      font-size: 10px;
+      letter-spacing: 2.5px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    h1 {
+      font-size: clamp(24px, 5vw, 34px);
+      margin: 0;
+      letter-spacing: -1.2px;
+    }
+
+    .hero p {
+      color: var(--muted);
       font-size: 13px;
-      margin: 12px 0 7px;
-    }
-
-    select, button {
-      width: 100%;
-      padding: 13px;
-      border-radius: 9px;
-      border: 1px solid #334760;
-      background: #0b1424;
-      color: white;
-      font-size: 15px;
-    }
-
-    button {
-      background: #0284c7;
-      border: 0;
-      font-weight: bold;
-      margin-top: 18px;
-      cursor: pointer;
-    }
-
-    button:disabled { opacity: .5; }
-
-    #chart {
-      width: 100%;
-      height: 330px;
-    }
-
-    .status {
-      color: #94a3b8;
-      font-size: 13px;
-      margin-top: 12px;
-      text-align: center;
-    }
-
-    .signal {
-      text-align: center;
-      padding: 20px 10px;
-      border-radius: 12px;
-      background: #0b1424;
-      margin-top: 12px;
-    }
-
-    .signal-name {
-      font-size: 30px;
-      font-weight: bold;
-      margin: 8px 0;
-    }
-
-    .signal-entry {
-      font-size: 17px;
-      font-weight: bold;
-      margin-top: 10px;
-    }
-
-    .green { color: #22c55e; }
-    .red { color: #ef4444; }
-    .yellow { color: #facc15; }
-
-    .small {
-      color: #8293aa;
-      font-size: 12px;
-      text-align: center;
+      margin: 9px 0 0;
       line-height: 1.6;
     }
 
-    .reason {
-      color: #cbd5e1;
-      font-size: 14px;
-      text-align: center;
-      line-height: 1.5;
+    .panel {
+      background: linear-gradient(145deg, rgba(19,31,54,.96), rgba(12,19,35,.96));
+      border: 1px solid var(--border);
+      border-radius: 19px;
+      padding: 20px;
+      box-shadow: 0 12px 35px rgba(0,0,0,.17);
+    }
+
+    .section-title {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1.3px;
+      color: #dce8ff;
+      margin: 0 0 17px;
+    }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 13px;
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      display: block;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin: 0 0 8px 2px;
+    }
+
+    select {
+      width: 100%;
+      min-height: 47px;
+      color: var(--white);
+      background: #0b1427;
+      border: 1px solid rgba(104,146,220,.25);
+      border-radius: 11px;
+      padding: 0 12px;
+      outline: none;
+    }
+
+    select:focus {
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(54,201,255,.1);
+    }
+
+    select option {
+      background: #10182b;
+      color: white;
+    }
+
+    .analyze-btn {
+      width: 100%;
+      min-height: 53px;
+      border: 0;
+      border-radius: 12px;
+      color: white;
+      font-size: 12px;
+      font-weight: 900;
+      letter-spacing: 1.5px;
+      cursor: pointer;
+      background: linear-gradient(100deg, #168bdc, #6555e9 60%, #8756dc);
+      box-shadow: 0 7px 24px rgba(74,103,238,.25);
+      transition: .2s ease;
+    }
+
+    .analyze-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 30px rgba(74,103,238,.4);
+    }
+
+    .analyze-btn:disabled {
+      opacity: .65;
+      cursor: wait;
+      transform: none;
+    }
+
+    .status {
+      min-height: 18px;
       margin-top: 12px;
+      color: var(--muted);
+      font-size: 11px;
+      text-align: center;
+    }
+
+    .dashboard {
+      display: grid;
+      grid-template-columns: minmax(0, 1.7fr) minmax(260px, .9fr);
+      gap: 17px;
+      margin-top: 18px;
+    }
+
+    .chart-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+
+    .chart-price {
+      color: var(--blue);
+      font-size: 19px;
+      font-weight: 850;
+      font-variant-numeric: tabular-nums;
+    }
+
+    #chart {
+      width: 100%;
+      height: 340px;
+    }
+
+    .chart-foot {
+      color: var(--muted);
+      font-size: 10px;
+      margin-top: 10px;
+    }
+
+    .signal-panel {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+    }
+
+    .signal-box {
+      text-align: center;
+      border: 1px solid rgba(245,199,107,.22);
+      background: rgba(245,199,107,.06);
+      border-radius: 15px;
+      padding: 22px 12px;
+      margin-bottom: 15px;
+    }
+
+    .signal-label {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 2px;
+    }
+
+    .signal-value {
+      color: var(--gold);
+      font-size: 29px;
+      font-weight: 950;
+      margin: 9px 0;
+      letter-spacing: 1px;
+    }
+
+    .signal-value.call { color: var(--green); }
+    .signal-value.put { color: var(--red); }
+
+    .entry {
+      color: #dce8ff;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .reason {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.6;
+      padding: 13px;
+      border-radius: 11px;
+      background: rgba(255,255,255,.025);
+      margin-bottom: 15px;
+    }
+
+    .mini-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: auto;
+    }
+
+    .metric {
+      padding: 13px;
+      border-radius: 11px;
+      background: rgba(255,255,255,.035);
+      border: 1px solid rgba(255,255,255,.055);
+    }
+
+    .metric span {
+      display: block;
+      font-size: 9px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      margin-bottom: 7px;
+    }
+
+    .metric strong {
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .multi-panel, .indicators-panel {
+      margin-top: 18px;
+    }
+
+    .timeframes {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .time-card {
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,.025);
+      border-radius: 13px;
+      padding: 16px;
+      min-width: 0;
+    }
+
+    .time-card .time {
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+    }
+
+    .trend {
+      font-size: 17px;
+      font-weight: 900;
+      margin: 10px 0 7px;
+    }
+
+    .trend.up { color: var(--green); }
+    .trend.down { color: var(--red); }
+    .trend.mixed { color: var(--gold); }
+
+    .time-detail {
+      color: var(--muted);
+      font-size: 10px;
+      line-height: 1.6;
     }
 
     .indicators {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-      margin-top: 15px;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 11px;
     }
 
     .indicator {
-      background: #0b1424;
-      border: 1px solid #26364f;
-      border-radius: 9px;
-      padding: 12px;
-      text-align: center;
+      padding: 15px;
+      border-radius: 12px;
+      background: rgba(255,255,255,.035);
+      border: 1px solid rgba(255,255,255,.055);
     }
 
     .indicator span {
       display: block;
-      color: #94a3b8;
-      font-size: 12px;
-      margin-bottom: 7px;
+      color: var(--muted);
+      font-size: 10px;
+      margin-bottom: 8px;
     }
 
     .indicator strong {
       font-size: 15px;
-      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
     }
 
-    .disclaimer {
-      font-size: 11px;
-      color: #8293aa;
-      line-height: 1.5;
+    .footer {
       text-align: center;
-      margin-top: 15px;
+      color: #65738e;
+      font-size: 10px;
+      line-height: 1.7;
+      margin: 23px 0 8px;
+    }
+
+    .loading {
+      animation: pulse 1s infinite alternate;
+    }
+
+    @keyframes pulse {
+      from { opacity: .55; }
+      to { opacity: 1; }
+    }
+
+    @media (max-width: 800px) {
+      .dashboard { grid-template-columns: 1fr; }
+      .signal-panel { min-height: auto; }
+      .mini-metrics { margin-top: 0; }
+    }
+
+    @media (max-width: 560px) {
+      .app { padding: 15px; }
+      .topbar { margin-bottom: 25px; }
+      .brand-name { font-size: 20px; }
+      .connection { font-size: 9px; padding: 8px 10px; }
+      .controls { grid-template-columns: 1fr 1fr; }
+      .controls .field:first-child { grid-column: span 2; }
+      .panel { padding: 16px; }
+      #chart { height: 290px; }
+      .timeframes { gap: 8px; }
+      .time-card { padding: 12px 9px; }
+      .trend { font-size: 14px; }
+      .time-detail { font-size: 9px; }
+      .indicators { grid-template-columns: 1fr 1fr; }
     }
   </style>
 </head>
 
 <body>
-<main class="container">
+  <main class="app">
 
-  <header>
-    <h1>DalejAI</h1>
-    <div class="subtitle">ANALIZADOR DE MERCADOS BINARIOS</div>
-  </header>
-
-  <section class="panel">
-    <label for="symbol">Activo</label>
-    <select id="symbol">
-      <option>EUR/USD</option>
-      <option>GBP/USD</option>
-      <option>USD/JPY</option>
-      <option>AUD/USD</option>
-      <option>USD/CAD</option>
-      <option>EUR/GBP</option>
-    </select>
-
-    <label for="interval">Temporalidad del gráfico</label>
-    <select id="interval">
-      <option value="1min">1 minuto</option>
-      <option value="5min">5 minutos</option>
-      <option value="15min">15 minutos</option>
-    </select>
-
-    <label for="duration">Duración elegida para la operación</label>
-    <select id="duration">
-      <option value="1">1 minuto</option>
-      <option value="2">2 minutos</option>
-      <option value="3">3 minutos</option>
-      <option value="5">5 minutos</option>
-    </select>
-
-    <button id="analyzeButton" onclick="analyzeMarket()">
-      ANALIZAR MERCADO
-    </button>
-
-    <div id="status" class="status">
-      Esperando conexión...
-    </div>
-  </section>
-
-  <section class="panel">
-    <h3>Gráfico de precios</h3>
-    <div id="chart"></div>
-    <div id="updated" class="small">Sin datos cargados</div>
-  </section>
-
-  <section class="panel">
-    <h3>Resultado del análisis</h3>
-
-    <div class="signal">
-      <div class="small">SEÑAL TÉCNICA</div>
-      <div id="signalName" class="signal-name yellow">ESPERANDO</div>
-      <div id="entry" class="signal-entry yellow">
-        SIN ANÁLISIS
+    <header class="topbar">
+      <div class="brand">
+        <svg class="logo" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="lg" x1="10" y1="10" x2="90" y2="90">
+              <stop stop-color="#36c9ff"/>
+              <stop offset="1" stop-color="#8b5cf6"/>
+            </linearGradient>
+          </defs>
+          <rect x="13" y="19" width="74" height="67" rx="21" stroke="url(#lg)" stroke-width="5"/>
+          <path d="M50 7V19" stroke="#36c9ff" stroke-width="5" stroke-linecap="round"/>
+          <circle cx="50" cy="7" r="4" fill="#36c9ff"/>
+          <rect x="27" y="39" width="15" height="17" rx="6" fill="#36c9ff"/>
+          <rect x="58" y="39" width="15" height="17" rx="6" fill="#8b5cf6"/>
+          <path d="M35 69H65" stroke="#36c9ff" stroke-width="5" stroke-linecap="round"/>
+          <path d="M20 29L10 22M80 29L90 22" stroke="#8b5cf6" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+        <div>
+          <div class="brand-name">Dalej<span>AI</span></div>
+          <div class="brand-sub">INTELLIGENT MARKET ANALYSIS</div>
+        </div>
       </div>
-      <div id="reason" class="reason">
-        Selecciona un mercado y pulsa ANALIZAR MERCADO.
+
+      <div class="connection">
+        <span class="dot"></span>
+        SISTEMA ACTIVO
       </div>
-    </div>
+    </header>
 
-    <div class="indicators">
-      <div class="indicator">
-        <span>RSI</span>
-        <strong id="rsi">--</strong>
+    <section class="hero">
+      <div class="eyebrow">TRADING INTELLIGENCE</div>
+      <h1>Analizador de mercados</h1>
+      <p>Lectura técnica multitemporal para identificar posibles oportunidades.</p>
+    </section>
+
+    <section class="panel">
+      <h2 class="section-title">CONFIGURACIÓN DEL ANÁLISIS</h2>
+
+      <div class="controls">
+        <div class="field">
+          <label for="symbol">ACTIVO</label>
+          <select id="symbol">
+            <option value="EUR/USD">EUR / USD</option>
+            <option value="GBP/USD">GBP / USD</option>
+            <option value="USD/JPY">USD / JPY</option>
+            <option value="AUD/USD">AUD / USD</option>
+            <option value="USD/CAD">USD / CAD</option>
+            <option value="EUR/GBP">EUR / GBP</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="interval">TEMPORALIDAD DEL GRÁFICO</label>
+          <select id="interval">
+            <option value="1min">1 minuto</option>
+            <option value="5min">5 minutos</option>
+            <option value="15min">15 minutos</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="duration">DURACIÓN DE OPERACIÓN</label>
+          <select id="duration">
+            <option value="1">1 minuto</option>
+            <option value="2">2 minutos</option>
+            <option value="3">3 minutos</option>
+            <option value="5">5 minutos</option>
+          </select>
+        </div>
       </div>
-      <div class="indicator">
-        <span>EMA 9</span>
-        <strong id="ema9">--</strong>
+
+      <button class="analyze-btn" id="analyzeBtn" onclick="analyzeMarket()">
+        ✦ ANALIZAR MERCADO
+      </button>
+
+      <div class="status" id="status">Esperando análisis...</div>
+    </section>
+
+    <section class="dashboard">
+      <div class="panel">
+        <div class="chart-head">
+          <h2 class="section-title" style="margin:0">GRÁFICO DE PRECIOS</h2>
+          <div class="chart-price" id="lastPrice">---</div>
+        </div>
+        <div id="chart"></div>
+        <div class="chart-foot" id="chartInfo">Esperando cotizaciones...</div>
       </div>
-      <div class="indicator">
-        <span>EMA 21</span>
-        <strong id="ema21">--</strong>
+
+      <div class="panel signal-panel">
+        <h2 class="section-title">RESULTADO DEL ANÁLISIS</h2>
+
+        <div class="signal-box">
+          <div class="signal-label">SEÑAL DETECTADA</div>
+          <div class="signal-value" id="signal">ESPERAR</div>
+          <div class="entry" id="entry">Esperando confirmación</div>
+        </div>
+
+        <div class="reason" id="reason">
+          Selecciona un activo y analiza el mercado para obtener una lectura técnica.
+        </div>
+
+        <div class="mini-metrics">
+          <div class="metric">
+            <span>ALCISTA</span>
+            <strong id="bullish">---</strong>
+          </div>
+          <div class="metric">
+            <span>BAJISTA</span>
+            <strong id="bearish">---</strong>
+          </div>
+          <div class="metric">
+            <span>SOPORTE</span>
+            <strong id="support">---</strong>
+          </div>
+          <div class="metric">
+            <span>RESISTENCIA</span>
+            <strong id="resistance">---</strong>
+          </div>
+        </div>
       </div>
-      <div class="indicator">
-        <span>MACD</span>
-        <strong id="macd">--</strong>
+    </section>
+
+    <section class="panel multi-panel">
+      <h2 class="section-title">CONFIRMACIÓN MULTITEMPORAL</h2>
+      <div class="timeframes">
+        <div class="time-card">
+          <div class="time">15 MINUTOS</div>
+          <div class="trend mixed" id="trend15">ESPERANDO</div>
+          <div class="time-detail" id="detail15">Sin datos disponibles</div>
+        </div>
+
+        <div class="time-card">
+          <div class="time">5 MINUTOS</div>
+          <div class="trend mixed" id="trend5">ESPERANDO</div>
+          <div class="time-detail" id="detail5">Sin datos disponibles</div>
+        </div>
+
+        <div class="time-card">
+          <div class="time">1 MINUTO</div>
+          <div class="trend mixed" id="trend1">ESPERANDO</div>
+          <div class="time-detail" id="detail1">Sin datos disponibles</div>
+        </div>
       </div>
-    </div>
+    </section>
 
-    <div id="analysisTime" class="small" style="margin-top:15px">
-      Esperando análisis
-    </div>
+    <section class="panel indicators-panel">
+      <h2 class="section-title">INDICADORES TÉCNICOS</h2>
+      <div class="indicators">
+        <div class="indicator">
+          <span>RSI</span>
+          <strong id="rsi">---</strong>
+        </div>
+        <div class="indicator">
+          <span>EMA 9</span>
+          <strong id="ema9">---</strong>
+        </div>
+        <div class="indicator">
+          <span>EMA 21</span>
+          <strong id="ema21">---</strong>
+        </div>
+        <div class="indicator">
+          <span>MACD</span>
+          <strong id="macd">---</strong>
+        </div>
+      </div>
+    </section>
 
-    <div class="disclaimer">
-      Las señales son evaluaciones técnicas, no garantías de beneficio.
-      Verifica siempre el mercado antes de realizar una operación.
-    </div>
-  </section>
+    <footer class="footer">
+      DALEJAI · INTELLIGENT MARKET ANALYSIS<br>
+      Las señales son lecturas técnicas, no garantías de resultados.
+      Verifica el mercado antes de tomar cualquier decisión.
+    </footer>
 
-</main>
+  </main>
 
-<script>
-  const chartElement = document.getElementById("chart");
+  <script>
+    let chart = null;
+    let candleSeries = null;
 
-  const chart = LightweightCharts.createChart(chartElement, {
-    width: chartElement.clientWidth,
-    height: 330,
-    layout: {
-      background: { color: "#111b2d" },
-      textColor: "#cbd5e1"
-    },
-    grid: {
-      vertLines: { color: "#1e293b" },
-      horzLines: { color: "#1e293b" }
-    },
-    timeScale: {
-      timeVisible: true,
-      secondsVisible: false
-    },
-    rightPriceScale: {
-      borderColor: "#334155"
-    }
-  });
+    const $ = (id) => document.getElementById(id);
 
-  const candlesSeries = chart.addCandlestickSeries({
-    upColor: "#22c55e",
-    downColor: "#ef4444",
-    borderUpColor: "#22c55e",
-    borderDownColor: "#ef4444",
-    wickUpColor: "#22c55e",
-    wickDownColor: "#ef4444"
-  });
+    function initChart() {
+      const container = $("chart");
 
-  window.addEventListener("resize", () => {
-    chart.applyOptions({
-      width: chartElement.clientWidth
-    });
-  });
-
-  function resetIndicators() {
-    document.getElementById("rsi").textContent = "--";
-    document.getElementById("ema9").textContent = "--";
-    document.getElementById("ema21").textContent = "--";
-    document.getElementById("macd").textContent = "--";
-  }
-
-  function showError(message) {
-    document.getElementById("signalName").textContent = "ESPERAR";
-    document.getElementById("signalName").className =
-      "signal-name yellow";
-
-    document.getElementById("entry").textContent = "NO ENTRAR";
-    document.getElementById("entry").className =
-      "signal-entry yellow";
-
-    document.getElementById("reason").textContent = message;
-    resetIndicators();
-  }
-
-  async function analyzeMarket() {
-    const button = document.getElementById("analyzeButton");
-    const status = document.getElementById("status");
-
-    const symbol = document.getElementById("symbol").value;
-    const interval = document.getElementById("interval").value;
-    const duration = document.getElementById("duration").value;
-
-    button.disabled = true;
-    button.textContent = "ANALIZANDO...";
-    status.textContent = "Conectando con Twelve Data...";
-
-    showError("Análisis en proceso...");
-
-    try {
-      const query =
-        "?symbol=" + encodeURIComponent(symbol) +
-        "&interval=" + encodeURIComponent(interval);
-
-      const [candleResponse, analysisResponse] = await Promise.all([
-        fetch("/api/candles" + query, { cache: "no-store" }),
-        fetch("/api/analyze" + query, { cache: "no-store" })
-      ]);
-
-      const candleData = await candleResponse.json();
-      const analysisData = await analysisResponse.json();
-
-      if (!candleResponse.ok || !candleData.success) {
-        throw new Error(
-          candleData.error || "Error al cargar el gráfico"
-        );
+      if (!window.LightweightCharts) {
+        $("chartInfo").textContent = "No se pudo cargar la biblioteca del gráfico.";
+        return;
       }
 
-      const chartData = candleData.candles.map(c => ({
-        time: c.time,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close
-      }));
+      chart = LightweightCharts.createChart(container, {
+        width: container.clientWidth,
+        height: container.clientHeight,
+        layout: {
+          background: { color: "#10182b" },
+          textColor: "#8291ad"
+        },
+        grid: {
+          vertLines: { color: "rgba(111,148,220,.07)" },
+          horzLines: { color: "rgba(111,148,220,.07)" }
+        },
+        rightPriceScale: {
+          borderColor: "rgba(111,148,220,.15)"
+        },
+        timeScale: {
+          borderColor: "rgba(111,148,220,.15)",
+          timeVisible: true,
+          secondsVisible: false
+        },
+        crosshair: {
+          vertLine: { color: "rgba(54,201,255,.4)" },
+          horzLine: { color: "rgba(54,201,255,.4)" }
+        }
+      });
 
-      candlesSeries.setData(chartData);
-      chart.timeScale().fitContent();
+      candleSeries = chart.addCandlestickSeries({
+        upColor: "#20d9a0",
+        downColor: "#ff5577",
+        borderUpColor: "#20d9a0",
+        borderDownColor: "#ff5577",
+        wickUpColor: "#20d9a0",
+        wickDownColor: "#ff5577"
+      });
 
-      document.getElementById("updated").textContent =
-        "Consulta: " +
-        new Date(candleData.updatedAt).toLocaleString("es-VE") +
-        " · " + symbol + " · " + interval;
+      const resizeObserver = new ResizeObserver(() => {
+        if (chart) {
+          chart.applyOptions({
+            width: container.clientWidth,
+            height: container.clientHeight
+          });
+        }
+      });
 
-      status.textContent =
-        "Conectado · Twelve Data · " +
-        candleData.candles.length + " velas";
+      resizeObserver.observe(container);
+    }
 
-      if (!analysisResponse.ok || !analysisData.success) {
-        throw new Error(
-          analysisData.error || "No se pudo analizar el mercado"
-        );
+    function formatPrice(value) {
+      if (value === undefined || value === null || !Number.isFinite(Number(value))) return "---";
+      return Number(value).toFixed(5);
+    }
+
+    function formatIndicator(value) {
+      if (value === undefined || value === null || !Number.isFinite(Number(value))) return "---";
+      return Number(value).toFixed(5);
+    }
+
+    function setText(id, value) {
+      $(id).textContent = value === undefined || value === null ? "---" : value;
+    }
+
+    function renderTrend(prefix, data) {
+      const trendElement = $("trend" + prefix);
+      const detailElement = $("detail" + prefix);
+
+      if (!data) {
+        trendElement.textContent = "SIN DATOS";
+        trendElement.className = "trend mixed";
+        detailElement.textContent = "No se recibió información";
+        return;
       }
 
-      const signal = analysisData.signal || "ESPERAR";
-      const entry = analysisData.entry || "NO ENTRAR";
+      const trend = data.trend || "MIXTA";
+      trendElement.textContent = trend;
 
-      const signalName = document.getElementById("signalName");
-      const entryElement = document.getElementById("entry");
+      if (trend === "ALCISTA") {
+        trendElement.className = "trend up";
+      } else if (trend === "BAJISTA") {
+        trendElement.className = "trend down";
+      } else {
+        trendElement.className = "trend mixed";
+      }
 
-      signalName.textContent = signal;
-      entryElement.textContent = entry;
-
-      signalName.className = "signal-name " +
-        (signal === "CALL" ? "green" :
-         signal === "PUT" ? "red" : "yellow");
-
-      entryElement.className = "signal-entry " +
-        (entry === "ENTRAR AHORA" ? "green" : "yellow");
-
-      document.getElementById("reason").textContent =
-        analysisData.reason || "Sin explicación disponible";
-
-      const indicators = analysisData.indicators || {};
-
-      document.getElementById("rsi").textContent =
-        indicators.RSI ?? "--";
-
-      document.getElementById("ema9").textContent =
-        indicators.EMA9 ?? "--";
-
-      document.getElementById("ema21").textContent =
-        indicators.EMA21 ?? "--";
-
-      document.getElementById("macd").textContent =
-        indicators.MACD ?? "--";
-
-      document.getElementById("analysisTime").textContent =
-        "Análisis: " +
-        new Date(analysisData.updatedAt).toLocaleString("es-VE") +
-        " · Duración seleccionada: " + duration + " min";
-
-    } catch (error) {
-      status.textContent = "No se pudo completar el análisis";
-      showError(error.message);
-    } finally {
-      button.disabled = false;
-      button.textContent = "ANALIZAR MERCADO";
+      detailElement.textContent =
+        "Fuerza alcista: " + (data.bullish ?? "--") +
+        " · Fuerza bajista: " + (data.bearish ?? "--");
     }
-  }
 
-  analyzeMarket();
-</script>
+    function renderSignal(data) {
+      const signal = String(data.signal || "ESPERAR").toUpperCase();
+      const signalElement = $("signal");
+
+      signalElement.textContent = signal;
+      signalElement.className = "signal-value";
+
+      if (signal === "CALL") {
+        signalElement.classList.add("call");
+      } else if (signal === "PUT") {
+        signalElement.classList.add("put");
+      }
+
+      setText("entry", data.entry || "ESPERAR CONFIRMACIÓN");
+      setText("reason", data.reason || "No hay información adicional.");
+    }
+
+    function renderAnalysis(data) {
+      renderSignal(data);
+
+      setText("bullish", data.scores?.bullish ?? "---");
+      setText("bearish", data.scores?.bearish ?? "---");
+
+      setText("support", formatPrice(data.levels?.support));
+      setText("resistance", formatPrice(data.levels?.resistance));
+
+      setText("rsi", data.indicators?.RSI?.toFixed?.(2) ?? "---");
+      setText("ema9", formatIndicator(data.indicators?.EMA9));
+      setText("ema21", formatIndicator(data.indicators?.EMA21));
+      setText("macd", data.indicators?.MACD?.toFixed?.(6) ?? "---");
+
+      const mtf = data.multiTimeframe || {};
+      renderTrend("15", mtf["15min"]);
+      renderTrend("5", mtf["5min"]);
+      renderTrend("1", mtf["1min"]);
+    }
+
+    async function analyzeMarket() {
+      const button = $("analyzeBtn");
+      const symbol = $("symbol").value;
+      const interval = $("interval").value;
+      const duration = $("duration").value;
+
+      button.disabled = true;
+      button.classList.add("loading");
+      button.textContent = "ANALIZANDO MERCADO...";
+      $("status").textContent = "Consultando cotizaciones y calculando indicadores...";
+
+      try {
+        const query = "?symbol=" + encodeURIComponent(symbol) +
+                      "&interval=" + encodeURIComponent(interval);
+
+        const responses = await Promise.all([
+          fetch("/api/candles" + query, { cache: "no-store" }),
+          fetch("/api/analyze" + query, { cache: "no-store" })
+        ]);
+
+        if (!responses[0].ok || !responses[1].ok) {
+          throw new Error("El servidor respondió con un error. Intenta nuevamente.");
+        }
+
+        const candleData = await responses[0].json();
+        const analysisData = await responses[1].json();
+
+        if (!candleData.success) {
+          throw new Error(candleData.error || "No se pudieron obtener las velas.");
+        }
+
+        if (!analysisData.success) {
+          throw new Error(analysisData.error || "No se pudo completar el análisis.");
+        }
+
+        if (!Array.isArray(candleData.candles) || candleData.candles.length === 0) {
+          throw new Error("No hay velas disponibles para mostrar.");
+        }
+
+        const candles = candleData.candles.map(c => ({
+          time: Number(c.time),
+          open: Number(c.open),
+          high: Number(c.high),
+          low: Number(c.low),
+          close: Number(c.close)
+        })).filter(c =>
+          Number.isFinite(c.time) &&
+          Number.isFinite(c.open) &&
+          Number.isFinite(c.high) &&
+          Number.isFinite(c.low) &&
+          Number.isFinite(c.close)
+        ).sort((a, b) => a.time - b.time);
+
+        if (!candles.length) {
+          throw new Error("Las cotizaciones recibidas no tienen un formato válido.");
+        }
+
+        candleSeries.setData(candles);
+        chart.timeScale().fitContent();
+
+        setText("lastPrice", formatPrice(analysisData.lastPrice));
+        setText("chartInfo",
+          symbol + " · " + interval + " · " +
+          candles.length + " velas · Twelve Data"
+        );
+
+        renderAnalysis(analysisData);
+
+        const updated = analysisData.updatedAt
+          ? new Date(analysisData.updatedAt).toLocaleTimeString()
+          : "hora no disponible";
+
+        $("status").textContent =
+          "Análisis completado · " + updated +
+          " · Duración seleccionada: " + duration + " min";
+
+      } catch (error) {
+        $("status").textContent = "Error: " + error.message;
+        $("reason").textContent = error.message;
+        $("signal").textContent = "ESPERAR";
+        $("signal").className = "signal-value";
+        $("entry").textContent = "No operar sin datos válidos";
+      } finally {
+        button.disabled = false;
+        button.classList.remove("loading");
+        button.textContent = "✦ ANALIZAR MERCADO";
+      }
+    }
+
+    initChart();
+
+    analyzeMarket();
+  </script>
 </body>
 </html>
