@@ -1,7 +1,5 @@
 
 export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
-
   if (req.method !== "GET") {
     return res.status(405).json({
       success: false,
@@ -9,25 +7,31 @@ export default async function handler(req, res) {
     });
   }
 
-  const symbols = [
-    "EUR/USD", "GBP/USD", "USD/JPY",
-    "AUD/USD", "USD/CAD", "EUR/GBP"
+  const symbol = req.query.symbol || "EUR/USD";
+  const selectedInterval = req.query.interval || "1min";
+
+  const allowedSymbols = [
+    "EUR/USD",
+    "GBP/USD",
+    "USD/JPY",
+    "AUD/USD",
+    "USD/CAD",
+    "EUR/GBP"
   ];
 
-  const intervals = {
-    "1min": 60,
-    "5min": 300,
-    "15min": 900
-  };
+  const intervals = ["1min", "5min", "15min"];
 
-  const symbol = req.query.symbol || "EUR/USD";
-  const interval = req.query.interval || "1min";
-  const seconds = intervals[interval];
-
-  if (!symbols.includes(symbol) || !seconds) {
+  if (!allowedSymbols.includes(symbol)) {
     return res.status(400).json({
       success: false,
-      error: "Activo o temporalidad no permitidos"
+      error: "Símbolo no permitido"
+    });
+  }
+
+  if (!intervals.includes(selectedInterval)) {
+    return res.status(400).json({
+      success: false,
+      error: "Temporalidad no permitida"
     });
   }
 
@@ -36,317 +40,454 @@ export default async function handler(req, res) {
   if (!apiKey) {
     return res.status(500).json({
       success: false,
-      error: "API Key no configurada"
+      error: "Falta configurar TWELVE_DATA_API_KEY"
     });
   }
 
+  const secondsByInterval = {
+    "1min": 60,
+    "5min": 300,
+    "15min": 900
+  };
+
   try {
-    const params = new URLSearchParams({
-      symbol,
-      interval,
-      outputsize: "100",
-      timezone: "UTC",
-      apikey: apiKey
-    });
-
-    const response = await fetch(
-      "https://api.twelvedata.com/time_series?" + params
-    );
-
-    const data = await response.json();
-
-    if (!response.ok || data.status === "error") {
-      return res.status(502).json({
-        success: false,
-        error: data.message || "Error del proveedor"
-      });
-    }
-
-    if (!Array.isArray(data.values)) {
-      return res.status(502).json({
-        success: false,
-        error: "No se recibieron velas"
-      });
-    }
-
-    const candles = data.values
-      .map(c => ({
-        time: Math.floor(
-          new Date(c.datetime.replace(" ", "T") + "Z").getTime() / 1000
-        ),
-        open: Number(c.open),
-        high: Number(c.high),
-        low: Number(c.low),
-        close: Number(c.close)
-      }))
-      .filter(c =>
-        Number.isFinite(c.time) &&
-        [c.open, c.high, c.low, c.close].every(Number.isFinite) &&
-        c.high >= c.low &&
-        c.high >= Math.max(c.open, c.close) &&
-        c.low <= Math.min(c.open, c.close)
+    const results = await Promise.all(
+      intervals.map(interval =>
+        getMarketData(symbol, interval, apiKey)
       )
-      .sort((a, b) => a.time - b.time);
-
-    const now = Math.floor(Date.now() / 1000);
-
-    // Solo se analizan velas que ya han cerrado.
-    const closed = candles.filter(c =>
-      c.time + seconds <= now
     );
 
-    if (closed.length < 50) {
-      return res.status(200).json({
-        success: true,
-        signal: "ESPERAR",
-        entry: "NO ENTRAR",
-        reason: "Se necesitan al menos 50 velas cerradas",
-        candlesAvailable: closed.length
-      });
-    }
+    const markets = {};
 
-    const last = closed[closed.length - 1];
-    const previous = closed[closed.length - 2];
-
-    const candleCloseTime = last.time + seconds;
-    const age = now - candleCloseTime;
-
-    if (age < 0 || age > seconds * 2) {
-      return res.status(200).json({
-        success: true,
-        signal: "ESPERAR",
-        entry: "NO ENTRAR",
-        reason: "Los datos están desactualizados o tienen desfase horario",
-        ageSeconds: age
-      });
-    }
-
-    const closes = closed.map(c => c.close);
-
-    function ema(values, period) {
-      const multiplier = 2 / (period + 1);
-      let result = values[0];
-
-      for (let i = 1; i < values.length; i++) {
-        result =
-          values[i] * multiplier +
-          result * (1 - multiplier);
-      }
-
-      return result;
-    }
-
-    function rsi(values, period = 14) {
-      let gains = 0;
-      let losses = 0;
-
-      for (let i = 1; i <= period; i++) {
-        const change = values[i] - values[i - 1];
-        gains += Math.max(change, 0);
-        losses += Math.max(-change, 0);
-      }
-
-      let avgGain = gains / period;
-      let avgLoss = losses / period;
-
-      for (let i = period + 1; i < values.length; i++) {
-        const change = values[i] - values[i - 1];
-
-        avgGain =
-          (avgGain * (period - 1) + Math.max(change, 0)) / period;
-
-        avgLoss =
-          (avgLoss * (period - 1) + Math.max(-change, 0)) / period;
-      }
-
-      if (avgLoss === 0) return avgGain === 0 ? 50 : 100;
-
-      const rs = avgGain / avgLoss;
-      return 100 - 100 / (1 + rs);
-    }
-
-    const ema9 = ema(closes, 9);
-    const ema21 = ema(closes, 21);
-    const currentRsi = rsi(closes);
-
-    // MACD 12, 26 y señal 9.
-    const macdValues = [];
-
-    for (let i = 0; i < closes.length; i++) {
-      const partial = closes.slice(0, i + 1);
-      macdValues.push(
-        ema(partial, 12) - ema(partial, 26)
+    for (let i = 0; i < intervals.length; i++) {
+      markets[intervals[i]] = analyzeCandles(
+        results[i],
+        secondsByInterval[intervals[i]]
       );
     }
 
-    const macdSignalValues = [];
-    let signalValue = macdValues[0];
+    const one = markets["1min"];
+    const five = markets["5min"];
+    const fifteen = markets["15min"];
 
-    for (let i = 0; i < macdValues.length; i++) {
-      if (i === 0) {
-        signalValue = macdValues[i];
-      } else {
-        signalValue =
-          macdValues[i] * 0.2 + signalValue * 0.8;
-      }
+    const bullishTrend =
+      fifteen.trend === "ALCISTA" &&
+      five.trend === "ALCISTA";
 
-      macdSignalValues.push(signalValue);
-    }
+    const bearishTrend =
+      fifteen.trend === "BAJISTA" &&
+      five.trend === "BAJISTA";
 
-    const macd = macdValues[macdValues.length - 1];
-    const macdHistogram =
-      macd - macdSignalValues[macdSignalValues.length - 1];
+    const bullishEntry =
+      one.bullishScore >= 5 &&
+      one.bullishScore > one.bearishScore &&
+      one.bullishCandle;
 
-    const previousHistogram =
-      macdValues[macdValues.length - 2] -
-      macdSignalValues[macdSignalValues.length - 2];
+    const bearishEntry =
+      one.bearishScore >= 5 &&
+      one.bearishScore > one.bullishScore &&
+      one.bearishCandle;
 
-    // ATR simplificado para medir el movimiento reciente.
-    const ranges = closed.slice(-15).map((c, i, arr) => {
-      const priorClose = i === 0
-        ? c.close
-        : arr[i - 1].close;
+    const bullishBlocked =
+      one.nearResistance ||
+      five.nearResistance;
 
-      return Math.max(
-        c.high - c.low,
-        Math.abs(c.high - priorClose),
-        Math.abs(c.low - priorClose)
-      );
-    });
-
-    const atr =
-      ranges.reduce((sum, value) => sum + value, 0) /
-      ranges.length;
-
-    // Soporte y resistencia de las últimas 20 velas.
-    const recent = closed.slice(-20);
-
-    const support = Math.min(...recent.map(c => c.low));
-    const resistance = Math.max(...recent.map(c => c.high));
-
-    const nearSupport =
-      last.close - support <= atr * 0.25;
-
-    const nearResistance =
-      resistance - last.close <= atr * 0.25;
-
-    // Confirmación de la vela cerrada.
-    const bullishCandle =
-      last.close > last.open &&
-      last.close > previous.high;
-
-    const bearishCandle =
-      last.close < last.open &&
-      last.close < previous.low;
-
-    // Filtros técnicos alcistas.
-    const bullishConditions = [
-      ema9 > ema21,
-      last.close > ema9,
-      currentRsi >= 50 && currentRsi < 70,
-      macdHistogram > 0,
-      macdHistogram > previousHistogram,
-      bullishCandle,
-      !nearResistance
-    ];
-
-    // Filtros técnicos bajistas.
-    const bearishConditions = [
-      ema9 < ema21,
-      last.close < ema9,
-      currentRsi > 30 && currentRsi <= 50,
-      macdHistogram < 0,
-      macdHistogram < previousHistogram,
-      bearishCandle,
-      !nearSupport
-    ];
-
-    const bullishScore =
-      bullishConditions.filter(Boolean).length;
-
-    const bearishScore =
-      bearishConditions.filter(Boolean).length;
+    const bearishBlocked =
+      one.nearSupport ||
+      five.nearSupport;
 
     let signal = "ESPERAR";
-    let reason = "No hay confirmaciones técnicas suficientes";
+    let entry = "ESPERAR CONFIRMACIÓN";
+    let reason = "Las temporalidades todavía no coinciden";
 
-    if (currentRsi >= 70) {
-      reason = "RSI en sobrecompra: evitar perseguir el movimiento alcista";
-    } else if (currentRsi <= 30) {
-      reason = "RSI en sobreventa: evitar perseguir el movimiento bajista";
-    } else if (nearResistance && ema9 > ema21) {
-      reason = "Precio demasiado cerca de una resistencia";
-    } else if (nearSupport && ema9 < ema21) {
-      reason = "Precio demasiado cerca de un soporte";
-    } else if (bullishScore === 7) {
+    if (bullishTrend && bullishEntry && !bullishBlocked) {
       signal = "CALL";
-      reason = "Tendencia, impulso y vela alcista confirmados";
-    } else if (bearishScore === 7) {
+      reason = "Tendencia alcista confirmada en 15 y 5 minutos, con confirmación en 1 minuto";
+    } else if (bearishTrend && bearishEntry && !bearishBlocked) {
       signal = "PUT";
-      reason = "Tendencia, impulso y vela bajista confirmados";
-    }
-
-    // La señal debe ser reciente para considerar una entrada.
-    const nextCandleStart = candleCloseTime;
-    const secondsSinceOpen = now - nextCandleStart;
-    const entryWindow = Math.min(15, seconds * 0.2);
-
-    let entry = "NO ENTRAR";
-
-    if (signal === "ESPERAR") {
-      entry = "ESPERAR CONFIRMACIÓN";
+      reason = "Tendencia bajista confirmada en 15 y 5 minutos, con confirmación en 1 minuto";
+    } else if (bullishTrend && bullishBlocked) {
+      reason = "Tendencia alcista, pero el precio está cerca de una resistencia";
+    } else if (bearishTrend && bearishBlocked) {
+      reason = "Tendencia bajista, pero el precio está cerca de un soporte";
     } else if (
-      secondsSinceOpen >= 0 &&
-      secondsSinceOpen <= entryWindow
+      fifteen.trend === "ALCISTA" &&
+      five.trend === "BAJISTA"
     ) {
-      entry = "ENTRAR AHORA";
-    } else {
-      signal = "ESPERAR";
-      entry = "NO ENTRAR";
-      reason = "La ventana de entrada ya pasó";
+      reason = "Las temporalidades de 15 y 5 minutos se contradicen";
+    } else if (
+      fifteen.trend === "BAJISTA" &&
+      five.trend === "ALCISTA"
+    ) {
+      reason = "Las temporalidades de 15 y 5 minutos se contradicen";
+    } else if (bullishTrend && !bullishEntry) {
+      reason = "Tendencia alcista, esperando confirmación de entrada en 1 minuto";
+    } else if (bearishTrend && !bearishEntry) {
+      reason = "Tendencia bajista, esperando confirmación de entrada en 1 minuto";
     }
+
+    const now = Math.floor(Date.now() / 1000);
+    const entryAge = one.ageSeconds;
+
+    if (signal !== "ESPERAR") {
+      if (entryAge <= 15) {
+        entry = "ENTRAR AHORA";
+      } else {
+        signal = "ESPERAR";
+        entry = "ESPERAR CONFIRMACIÓN";
+        reason = "La confirmación de entrada en 1 minuto ya pasó";
+      }
+    }
+
+    const selected = markets[selectedInterval];
 
     return res.status(200).json({
       success: true,
       provider: "Twelve Data",
       symbol,
-      interval,
+      interval: selectedInterval,
       signal,
       entry,
       reason,
 
       scores: {
-        bullish: bullishScore,
-        bearish: bearishScore,
-        required: 7
+        bullish: selected.bullishScore,
+        bearish: selected.bearishScore,
+        required: 5
       },
 
       indicators: {
-        RSI: Number(currentRsi.toFixed(2)),
-        EMA9: Number(ema9.toFixed(6)),
-        EMA21: Number(ema21.toFixed(6)),
-        MACD: Number(macd.toFixed(8)),
-        MACDHistogram: Number(macdHistogram.toFixed(8)),
-        ATR: Number(atr.toFixed(8))
+        RSI: selected.RSI,
+        EMA9: selected.EMA9,
+        EMA21: selected.EMA21,
+        MACD: selected.MACD,
+        MACDHistogram: selected.MACDHistogram,
+        ATR: selected.ATR
       },
 
       levels: {
-        support: Number(support.toFixed(6)),
-        resistance: Number(resistance.toFixed(6)),
-        nearSupport,
-        nearResistance
+        support: selected.support,
+        resistance: selected.resistance,
+        nearSupport: selected.nearSupport,
+        nearResistance: selected.nearResistance
       },
 
-      lastPrice: last.close,
-      lastClosedCandle: last.time,
-      ageSeconds: age,
-      updatedAt: new Date().toISOString()
+      lastPrice: selected.lastPrice,
+      lastClosedCandle: selected.lastClosedCandle,
+      ageSeconds: selected.ageSeconds,
+      updatedAt: new Date().toISOString(),
+
+      multiTimeframe: {
+        "1min": {
+          trend: one.trend,
+          bullish: one.bullishScore,
+          bearish: one.bearishScore,
+          nearResistance: one.nearResistance,
+          nearSupport: one.nearSupport
+        },
+        "5min": {
+          trend: five.trend,
+          bullish: five.bullishScore,
+          bearish: five.bearishScore,
+          nearResistance: five.nearResistance,
+          nearSupport: five.nearSupport
+        },
+        "15min": {
+          trend: fifteen.trend,
+          bullish: fifteen.bullishScore,
+          bearish: fifteen.bearishScore,
+          nearResistance: fifteen.nearResistance,
+          nearSupport: fifteen.nearSupport
+        }
+      }
     });
 
   } catch (error) {
     return res.status(500).json({
       success: false,
-      error: "No se pudo realizar el análisis"
+      error: error.message || "Error al analizar el mercado"
     });
   }
+}
+
+
+async function getMarketData(symbol, interval, apiKey) {
+  const url = new URL(
+    "https://api.twelvedata.com/time_series"
+  );
+
+  url.searchParams.set("symbol", symbol);
+  url.searchParams.set("interval", interval);
+  url.searchParams.set("outputsize", "100");
+  url.searchParams.set("timezone", "UTC");
+  url.searchParams.set("apikey", apiKey);
+
+  const response = await fetch(url.toString());
+
+  if (!response.ok) {
+    throw new Error("Error consultando Twelve Data: " + response.status);
+  }
+
+  const data = await response.json();
+
+  if (!data.values || !Array.isArray(data.values)) {
+    throw new Error(
+      data.message || data.code || "Twelve Data no devolvió velas"
+    );
+  }
+
+  return data.values
+    .map(candle => ({
+      time: Math.floor(
+        new Date(
+          candle.datetime.replace(" ", "T") + "Z"
+        ).getTime() / 1000
+      ),
+      open: Number(candle.open),
+      high: Number(candle.high),
+      low: Number(candle.low),
+      close: Number(candle.close)
+    }))
+    .filter(candle =>
+      Number.isFinite(candle.time) &&
+      Number.isFinite(candle.open) &&
+      Number.isFinite(candle.high) &&
+      Number.isFinite(candle.low) &&
+      Number.isFinite(candle.close)
+    )
+    .sort((a, b) => a.time - b.time);
+}
+
+
+function calculateEMA(values, period) {
+  if (values.length < period) return [];
+
+  const multiplier = 2 / (period + 1);
+  const result = [];
+
+  let ema = values
+    .slice(0, period)
+    .reduce((sum, value) => sum + value, 0) / period;
+
+  result[period - 1] = ema;
+
+  for (let i = period; i < values.length; i++) {
+    ema =
+      (values[i] - ema) * multiplier + ema;
+
+    result[i] = ema;
+  }
+
+  return result;
+}
+
+
+function calculateRSI(values, period = 14) {
+  if (values.length <= period) return null;
+
+  let gains = 0;
+  let losses = 0;
+
+  for (let i = 1; i <= period; i++) {
+    const change = values[i] - values[i - 1];
+
+    if (change > 0) gains += change;
+    else losses += Math.abs(change);
+  }
+
+  let averageGain = gains / period;
+  let averageLoss = losses / period;
+
+  for (let i = period + 1; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+
+    const gain = Math.max(change, 0);
+    const loss = Math.max(-change, 0);
+
+    averageGain =
+      (averageGain * (period - 1) + gain) / period;
+
+    averageLoss =
+      (averageLoss * (period - 1) + loss) / period;
+  }
+
+  if (averageLoss === 0) return 100;
+
+  const rs = averageGain / averageLoss;
+
+  return 100 - 100 / (1 + rs);
+}
+
+
+function calculateATR(candles, period = 14) {
+  if (candles.length < period + 1) return null;
+
+  const ranges = [];
+
+  for (let i = 1; i < candles.length; i++) {
+    const current = candles[i];
+    const previous = candles[i - 1];
+
+    ranges.push(
+      Math.max(
+        current.high - current.low,
+        Math.abs(current.high - previous.close),
+        Math.abs(current.low - previous.close)
+      )
+    );
+  }
+
+  const recent = ranges.slice(-period);
+
+  return recent.reduce((sum, value) => sum + value, 0) /
+    recent.length;
+}
+
+
+function analyzeCandles(allCandles, seconds) {
+  const now = Math.floor(Date.now() / 1000);
+
+  const candles = allCandles.filter(
+    candle => candle.time + seconds <= now
+  );
+
+  if (candles.length < 50) {
+    throw new Error(
+      "No hay suficientes velas cerradas para analizar"
+    );
+  }
+
+  const closes = candles.map(c => c.close);
+
+  const ema9Series = calculateEMA(closes, 9);
+  const ema21Series = calculateEMA(closes, 21);
+
+  const macdFast = calculateEMA(closes, 12);
+  const macdSlow = calculateEMA(closes, 26);
+
+  const macdSeries = closes.map((value, index) => {
+    if (
+      macdFast[index] === undefined ||
+      macdSlow[index] === undefined
+    ) return null;
+
+    return macdFast[index] - macdSlow[index];
+  });
+
+  const validMacd = macdSeries.filter(
+    value => value !== null
+  );
+
+  const signalSeries = calculateEMA(validMacd, 9);
+
+  const macd = validMacd[validMacd.length - 1];
+  const macdSignal = signalSeries[signalSeries.length - 1];
+  const previousMacdSignal =
+    signalSeries[signalSeries.length - 2];
+
+  const histogram = macd - macdSignal;
+
+  const previousHistogram =
+    validMacd[validMacd.length - 2] -
+    previousMacdSignal;
+
+  const rsi = calculateRSI(closes);
+  const atr = calculateATR(candles);
+
+  const ema9 = ema9Series[ema9Series.length - 1];
+  const ema21 = ema21Series[ema21Series.length - 1];
+
+  const last = candles[candles.length - 1];
+  const previous = candles[candles.length - 2];
+
+  const recent = candles.slice(-20);
+
+  const support = Math.min(
+    ...recent.map(c => c.low)
+  );
+
+  const resistance = Math.max(
+    ...recent.map(c => c.high)
+  );
+
+  const nearSupport =
+    atr !== null &&
+    last.close - support <= atr * 0.25;
+
+  const nearResistance =
+    atr !== null &&
+    resistance - last.close <= atr * 0.25;
+
+  const bullishCandle =
+    last.close > last.open &&
+    last.close > previous.high;
+
+  const bearishCandle =
+    last.close < last.open &&
+    last.close < previous.low;
+
+  const bullishConditions = [
+    ema9 > ema21,
+    last.close > ema9,
+    rsi >= 50 && rsi <= 70,
+    histogram > 0,
+    histogram > previousHistogram,
+    bullishCandle,
+    !nearResistance
+  ];
+
+  const bearishConditions = [
+    ema9 < ema21,
+    last.close < ema9,
+    rsi >= 30 && rsi <= 50,
+    histogram < 0,
+    histogram < previousHistogram,
+    bearishCandle,
+    !nearSupport
+  ];
+
+  const bullishScore = bullishConditions.filter(Boolean).length;
+  const bearishScore = bearishConditions.filter(Boolean).length;
+
+  let trend = "MIXTA";
+
+  if (ema9 > ema21 && last.close > ema9) {
+    trend = "ALCISTA";
+  } else if (ema9 < ema21 && last.close < ema9) {
+    trend = "BAJISTA";
+  }
+
+  const ageSeconds = Math.max(
+    0,
+    now - (last.time + seconds)
+  );
+
+  if (ageSeconds > seconds * 2) {
+    throw new Error(
+      "Los datos de " +
+      seconds +
+      " segundos por vela están demasiado atrasados"
+    );
+  }
+
+  return {
+    trend,
+    bullishScore,
+    bearishScore,
+    bullishCandle,
+    bearishCandle,
+    RSI: Number(rsi.toFixed(2)),
+    EMA9: Number(ema9.toFixed(6)),
+    EMA21: Number(ema21.toFixed(6)),
+    MACD: Number(macd.toFixed(8)),
+    MACDHistogram: Number(histogram.toFixed(8)),
+    ATR: Number(atr.toFixed(6)),
+    support: Number(support.toFixed(6)),
+    resistance: Number(resistance.toFixed(6)),
+    nearSupport,
+    nearResistance,
+    lastPrice: last.close,
+    lastClosedCandle: last.time,
+    ageSeconds
+  };
 }
