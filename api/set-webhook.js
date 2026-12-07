@@ -5,7 +5,8 @@ module.exports = async (req, res) => {
   }
 
   const setupKey = req.query.key;
-
+console.log("Clave recibida:", !!setupKey);
+console.log("Clave configurada:", !!process.env.WEBHOOK_SETUP_KEY);
   if (
     !setupKey ||
     setupKey !== process.env.WEBHOOK_SETUP_KEY
