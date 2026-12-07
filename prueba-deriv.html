@@ -1,0 +1,93 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prueba Deriv - DalejAI</title>
+  <style>
+    body {
+      background: #081525;
+      color: white;
+      font-family: Arial, sans-serif;
+      padding: 24px;
+    }
+    h2 { color: #35d6c5; }
+    #estado { color: #ffd166; }
+    #precio { font-size: 28px; color: #35d6c5; }
+    #mercados { line-height: 1.8; }
+  </style>
+</head>
+<body>
+  <h2>DalejAI - Conexión Deriv</h2>
+  <p id="estado">Conectando...</p>
+
+  <h3>Mercados disponibles</h3>
+  <div id="mercados">Buscando índices...</div>
+
+  <h3>Volatility 100 (1s)</h3>
+  <p id="precio">Esperando precio...</p>
+  <p id="hora"></p>
+
+  <script>
+    const estado = document.getElementById("estado");
+    const mercados = document.getElementById("mercados");
+    const precio = document.getElementById("precio");
+    const hora = document.getElementById("hora");
+
+    const ws = new WebSocket(
+      "wss://api.derivws.com/trading/v1/options/ws/public"
+    );
+
+    ws.onopen = () => {
+      estado.textContent = "Conectado a Deriv";
+      estado.style.color = "#35d6c5";
+
+      ws.send(JSON.stringify({
+        active_symbols: "brief",
+        req_id: 1
+      }));
+
+      ws.send(JSON.stringify({
+        ticks: "1HZ100V",
+        subscribe: 1,
+        req_id: 2
+      }));
+    };
+
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+
+      if (data.msg_type === "active_symbols") {
+        const indices = data.active_symbols.filter(item =>
+          item.display_name &&
+          item.display_name.toLowerCase().includes("volatility")
+        );
+
+        mercados.innerHTML = indices.map(item =>
+          "<div>" + item.display_name + "</div>"
+        ).join("");
+      }
+
+      if (data.msg_type === "tick") {
+        precio.textContent = data.tick.quote;
+        hora.textContent =
+          "Última actualización: " +
+          new Date(data.tick.epoch * 1000).toLocaleTimeString();
+      }
+
+      if (data.error) {
+        estado.textContent = "Error: " + data.error.message;
+      }
+    };
+
+    ws.onerror = () => {
+      estado.textContent = "Error de conexión";
+    };
+
+    ws.onclose = () => {
+      estado.textContent = "Conexión cerrada";
+    };
+  </script>
+</body>
+</html>
