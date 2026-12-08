@@ -453,19 +453,6 @@ function evaluateRecovery(
 
   let marketReading = "SIN_CLASIFICAR";
 
-  /*
-   * PRIORIDAD DE CLASIFICACIÓN:
-   *
-   * 1. Si las dos temporalidades superiores siguen alineadas
-   *    con la dirección evaluada, no se declara reversión.
-   *
-   * 2. Una reversión confirmada exige cuatro señales contrarias
-   *    y que 5m y 15m estén alineadas en dirección opuesta.
-   *
-   * 3. Si las temporalidades superiores están mixtas,
-   *    se informa presión contraria, no reversión confirmada.
-   */
-
   if (
     countertrendScore >= 4 &&
     higherTimeframesOpposed
@@ -632,6 +619,130 @@ function evaluateRecovery(
 
     explanation,
     warning
+  };
+}
+
+/*
+ * DIAGNÓSTICO CONTROLADO
+ *
+ * Crea datos sintéticos exclusivamente para comprobar
+ * la clasificación de evaluateRecovery.
+ *
+ * No consulta Binance.
+ * No modifica las velas reales.
+ * No genera señales de entrada.
+ * Solo se ejecuta con ?testRecovery=1.
+ */
+
+function runRecoveryDiagnostic() {
+  const syntheticA1 = {
+    last: {
+      open: 100,
+      close: 98,
+      high: 101,
+      low: 97
+    },
+
+    previous: {
+      open: 100.5,
+      close: 101,
+      high: 102,
+      low: 100
+    },
+
+    ema9: 99,
+    previousEMA9: 100.5,
+
+    rsi: 40,
+
+    macd: {
+      macd: -1,
+      signal: 0,
+      histogram: -2,
+      previousMACD: 1,
+      previousSignal: 0,
+      previousHistogram: -1,
+      crossUp: false,
+      crossDown: true,
+      momentum: "DEBILITANDO"
+    }
+  };
+
+  const previousRsi = 50;
+  const previousEMA9 = 100.5;
+
+  const scenarios = [
+    {
+      name: "Temporalidades superiores bajistas",
+      description:
+        "CALL evaluado con 5m y 15m bajistas y cinco señales contrarias.",
+      higherTimeframes: {
+        trend5: "BAJISTA",
+        trend15: "BAJISTA"
+      },
+      expected: "REVERSIÓN_CONFIRMADA"
+    },
+    {
+      name: "Temporalidades superiores alcistas",
+      description:
+        "CALL evaluado con 5m y 15m alcistas y cinco señales contrarias.",
+      higherTimeframes: {
+        trend5: "ALCISTA",
+        trend15: "ALCISTA"
+      },
+      expected: "RETROCESO"
+    },
+    {
+      name: "Temporalidades superiores mixtas",
+      description:
+        "CALL evaluado con 5m bajista y 15m alcista.",
+      higherTimeframes: {
+        trend5: "BAJISTA",
+        trend15: "ALCISTA"
+      },
+      expected: "PRESION_CONTRARIA"
+    }
+  ];
+
+  const results = scenarios.map(scenario => {
+    const recovery = evaluateRecovery(
+      "CALL",
+      syntheticA1,
+      previousRsi,
+      previousEMA9,
+      scenario.higherTimeframes
+    );
+
+    return {
+      name: scenario.name,
+      description: scenario.description,
+      expected: scenario.expected,
+      actual: recovery.state,
+      passed: recovery.state === scenario.expected,
+      direction: recovery.direction,
+      higherTimeframes: recovery.higherTimeframes,
+      countertrend: recovery.countertrend,
+      marketReading: recovery.marketReading,
+      explanation: recovery.explanation
+    };
+  });
+
+  const passed = results.filter(item => item.passed).length;
+
+  return {
+    success: true,
+    diagnostic: true,
+    mode: "SIMULACIÓN CONTROLADA",
+    productionAnalysis: false,
+    provider: "Datos sintéticos; no se consulta Binance",
+    warning:
+      "Esta prueba verifica la lógica de clasificación. No representa condiciones reales del mercado ni genera entradas.",
+    summary: {
+      passed,
+      total: results.length,
+      allPassed: passed === results.length
+    },
+    results
   };
 }
 
@@ -961,6 +1072,19 @@ export default async function handler(req, res) {
         success: false,
         error: "Duración no válida. Utiliza 1, 2, 3 o 5 minutos."
       });
+    }
+
+    // Modo de diagnóstico: no consulta Binance ni analiza el mercado real.
+    const testRecovery = String(
+      query.testRecovery ||
+      url.searchParams.get("testRecovery") ||
+      ""
+    ) === "1";
+
+    if (testRecovery) {
+      res.setHeader("Cache-Control", "no-store");
+
+      return res.status(200).json(runRecoveryDiagnostic());
     }
 
     const [candles1m, candles5m, candles15m] = await Promise.all([
