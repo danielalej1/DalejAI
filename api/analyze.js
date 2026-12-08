@@ -431,14 +431,22 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
 
   let state = "MIXTO";
   let title = "MOVIMIENTO MIXTO";
+
   let explanation =
     "Los indicadores no muestran una condición dominante.";
 
-  if (countertrendScore >= 3) {
-    state = "MOVIMIENTO_CONTRARIO";
-    title = "MOVIMIENTO CONTRARIO EN DESARROLLO";
+  if (countertrendScore >= 4) {
+    state = "REVERSIÓN_CONFIRMADA";
+    title = "MOVIMIENTO CONTRARIO CONFIRMADO";
+
     explanation =
-      "Se acumulan señales contrarias al escenario evaluado. Todavía se necesita confirmación adicional para validar una reversión.";
+      "Cuatro o más señales muestran presión contraria al escenario evaluado. Existe mayor confirmación técnica de un movimiento contrario, pero no garantiza un cambio de tendencia.";
+  } else if (countertrendScore === 3) {
+    state = "PRESION_CONTRARIA";
+    title = "PRESIÓN CONTRARIA";
+
+    explanation =
+      "Se detectan tres señales contrarias al escenario. Existe presión de corto plazo, pero todavía no hay confirmación suficiente de reversión.";
   } else if (
     continuationScore >= 3 &&
     countertrendScore <= 1 &&
@@ -446,6 +454,7 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
   ) {
     state = "CONTINUACION";
     title = "CONTINUACIÓN DEL IMPULSO";
+
     explanation =
       "Los indicadores muestran continuidad y el histograma MACD está alineado con la dirección evaluada.";
   } else if (
@@ -464,11 +473,13 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
   } else if (exhaustionScore >= 3) {
     state = "AGOTAMIENTO";
     title = "POSIBLE AGOTAMIENTO";
+
     explanation =
       "El impulso está perdiendo fuerza. Esto no confirma por sí solo una reversión.";
   } else if (exhaustionScore >= 2) {
     state = "AGOTAMIENTO_INICIAL";
     title = "INDICIOS DE AGOTAMIENTO";
+
     explanation =
       "Algunos indicadores comienzan a perder fuerza. Todavía no hay confirmación de reversión.";
   }
@@ -602,7 +613,6 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     freshness["5m"] &&
     freshness["15m"];
 
-  // Se amplía el límite a 75 segundos.
   const candleRecent = a1.ageSeconds <= 75;
 
   const macdDirectional = bullish
@@ -815,6 +825,7 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
 export default async function handler(req, res) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
+
     return res.status(405).json({
       success: false,
       error: "Método no permitido. Utiliza GET."
@@ -881,6 +892,7 @@ export default async function handler(req, res) {
     );
 
     res.setHeader("Cache-Control", "no-store");
+
     return res.status(200).json(result);
 
   } catch (error) {
