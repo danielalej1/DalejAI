@@ -623,126 +623,284 @@ function evaluateRecovery(
 }
 
 /*
- * DIAGNÓSTICO CONTROLADO
+ * VALIDACIÓN DE CONSISTENCIA
  *
- * Crea datos sintéticos exclusivamente para comprobar
- * la clasificación de evaluateRecovery.
- *
- * No consulta Binance.
- * No modifica las velas reales.
- * No genera señales de entrada.
- * Solo se ejecuta con ?testRecovery=1.
+ * Esta función revisa el resultado real de Binance.
+ * No cambia señales, puntuaciones ni criterios de entrada.
  */
 
-function runRecoveryDiagnostic() {
-  const syntheticA1 = {
-    last: {
-      open: 100,
-      close: 98,
-      high: 101,
-      low: 97
-    },
+function runConsistencyChecks(result, timeframes) {
+  const checks = [];
 
-    previous: {
-      open: 100.5,
-      close: 101,
-      high: 102,
-      low: 100
-    },
+  function addCheck(name, ok, detail) {
+    checks.push({
+      name,
+      ok: Boolean(ok),
+      detail
+    });
+  }
 
-    ema9: 99,
-    previousEMA9: 100.5,
-
-    rsi: 40,
-
-    macd: {
-      macd: -1,
-      signal: 0,
-      histogram: -2,
-      previousMACD: 1,
-      previousSignal: 0,
-      previousHistogram: -1,
-      crossUp: false,
-      crossDown: true,
-      momentum: "DEBILITANDO"
+  function expectedTrend(timeframe) {
+    if (
+      timeframe.bullishScore >= 4 &&
+      timeframe.bullishScore > timeframe.bearishScore
+    ) {
+      return "ALCISTA";
     }
+
+    if (
+      timeframe.bearishScore >= 4 &&
+      timeframe.bearishScore > timeframe.bullishScore
+    ) {
+      return "BAJISTA";
+    }
+
+    return "MIXTA";
+  }
+
+  function scoreMatches(section) {
+    if (!section || !Array.isArray(section.checks)) return false;
+
+    const calculated = section.checks.filter(item => item.ok).length;
+
+    return (
+      calculated === section.score &&
+      section.checks.length === section.total
+    );
+  }
+
+  const recovery = result.setupStatus.recovery;
+  const direction = result.confidence.directionEvaluated;
+  const bullish = direction === "CALL";
+
+  const trend1Expected = expectedTrend(timeframes["1m"]);
+  const trend5Expected = expectedTrend(timeframes["5m"]);
+  const trend15Expected = expectedTrend(timeframes["15m"]);
+
+  addCheck(
+    "Tendencia de 1m coincide con sus puntuaciones",
+    timeframes["1m"].trend === trend1Expected,
+    `Calculada: ${trend1Expected}; recibida: ${timeframes["1m"].trend}`
+  );
+
+  addCheck(
+    "Tendencia de 5m coincide con sus puntuaciones",
+    timeframes["5m"].trend === trend5Expected,
+    `Calculada: ${trend5Expected}; recibida: ${timeframes["5m"].trend}`
+  );
+
+  addCheck(
+    "Tendencia de 15m coincide con sus puntuaciones",
+    timeframes["15m"].trend === trend15Expected,
+    `Calculada: ${trend15Expected}; recibida: ${timeframes["15m"].trend}`
+  );
+
+  const aligned = bullish
+    ? trend5Expected === "ALCISTA" && trend15Expected === "ALCISTA"
+    : trend5Expected === "BAJISTA" && trend15Expected === "BAJISTA";
+
+  const opposed = bullish
+    ? trend5Expected === "BAJISTA" && trend15Expected === "BAJISTA"
+    : trend5Expected === "ALCISTA" && trend15Expected === "ALCISTA";
+
+  addCheck(
+    "Indicador de temporalidades alineadas",
+    recovery.higherTimeframes.aligned === aligned,
+    `Esperado: ${aligned}; recibido: ${recovery.higherTimeframes.aligned}`
+  );
+
+  addCheck(
+    "Indicador de temporalidades opuestas",
+    recovery.higherTimeframes.opposed === opposed,
+    `Esperado: ${opposed}; recibido: ${recovery.higherTimeframes.opposed}`
+  );
+
+  addCheck(
+    "Puntuación de continuación coincide con sus señales",
+    scoreMatches(recovery.continuation),
+    "Compara el número de señales verdaderas con el contador publicado."
+  );
+
+  addCheck(
+    "Puntuación de agotamiento coincide con sus señales",
+    scoreMatches(recovery.exhaustion),
+    "Compara el número de señales verdaderas con el contador publicado."
+  );
+
+  addCheck(
+    "Puntuación de presión contraria coincide con sus señales",
+    scoreMatches(recovery.countertrend),
+    "Compara el número de señales verdaderas con el contador publicado."
+  );
+
+  const counterScore = recovery.countertrend.score;
+  const continuationScore = recovery.continuation.score;
+  const exhaustionScore = recovery.exhaustion.score;
+
+  let recoveryStateValid = true;
+
+  if (recovery.state === "REVERSIÓN_CONFIRMADA") {
+    recoveryStateValid = counterScore >= 4 && opposed;
+  } else if (recovery.state === "RETROCESO") {
+    recoveryStateValid = aligned && counterScore >= 3;
+  } else if (recovery.state === "PRESION_CONTRARIA") {
+    recoveryStateValid =
+      (aligned && counterScore >= 1) ||
+      (counterScore >= 4 && !aligned);
+  } else if (recovery.state === "CONTINUACION") {
+    recoveryStateValid =
+      continuationScore >= 3 &&
+      counterScore <= 1 &&
+      recovery.macdAligned;
+  } else if (recovery.state === "RECUPERACION") {
+    recoveryStateValid =
+      continuationScore >= 2 &&
+      recovery.histogramDirectional &&
+      recovery.macdOppositeSide &&
+      counterScore <= 1;
+  } else if (recovery.state === "AGOTAMIENTO") {
+    recoveryStateValid = exhaustionScore >= 3;
+  } else if (recovery.state === "AGOTAMIENTO_INICIAL") {
+    recoveryStateValid = exhaustionScore >= 2;
+  }
+
+  addCheck(
+    "Clasificación de recuperación coherente",
+    recoveryStateValid,
+    `Estado: ${recovery.state}; presión contraria: ${counterScore}/5; alineadas: ${aligned}; opuestas: ${opposed}`
+  );
+
+  const expectedMarketReading = {
+    REVERSIÓN_CONFIRMADA: "REVERSIÓN",
+    RETROCESO: "RETROCESO TEMPORAL",
+    PRESION_CONTRARIA: "PRESIÓN CONTRARIA",
+    CONTINUACION: "CONTINUACIÓN",
+    RECUPERACION: "RECUPERACIÓN",
+    AGOTAMIENTO: "AGOTAMIENTO",
+    AGOTAMIENTO_INICIAL: "AGOTAMIENTO INICIAL",
+    MIXTO: "SIN_CLASIFICAR"
   };
 
-  const previousRsi = 50;
-  const previousEMA9 = 100.5;
+  addCheck(
+    "Lectura de mercado coincide con el estado",
+    recovery.marketReading === expectedMarketReading[recovery.state],
+    `Estado: ${recovery.state}; lectura: ${recovery.marketReading}`
+  );
 
-  const scenarios = [
-    {
-      name: "Temporalidades superiores bajistas",
-      description:
-        "CALL evaluado con 5m y 15m bajistas y cinco señales contrarias.",
-      higherTimeframes: {
-        trend5: "BAJISTA",
-        trend15: "BAJISTA"
-      },
-      expected: "REVERSIÓN_CONFIRMADA"
-    },
-    {
-      name: "Temporalidades superiores alcistas",
-      description:
-        "CALL evaluado con 5m y 15m alcistas y cinco señales contrarias.",
-      higherTimeframes: {
-        trend5: "ALCISTA",
-        trend15: "ALCISTA"
-      },
-      expected: "RETROCESO"
-    },
-    {
-      name: "Temporalidades superiores mixtas",
-      description:
-        "CALL evaluado con 5m bajista y 15m alcista.",
-      higherTimeframes: {
-        trend5: "BAJISTA",
-        trend15: "ALCISTA"
-      },
-      expected: "PRESION_CONTRARIA"
+  addCheck(
+    "setupStatus y recovery comparten lectura de mercado",
+    result.setupStatus.marketReading === recovery.marketReading,
+    `setupStatus: ${result.setupStatus.marketReading}; recovery: ${recovery.marketReading}`
+  );
+
+  addCheck(
+    "Dirección de recovery coincide con la dirección evaluada",
+    recovery.direction === direction,
+    `Evaluada: ${direction}; recovery: ${recovery.direction}`
+  );
+
+  const calculatedConfidence = Math.round(
+    (result.entryChecklist.confirmed / 8) * 100
+  );
+
+  addCheck(
+    "Porcentaje de criterios correctamente calculado",
+    result.confidence.score === calculatedConfidence,
+    `Esperado: ${calculatedConfidence}%; recibido: ${result.confidence.score}%`
+  );
+
+  const entryShouldBeConfirmed =
+    result.entryChecklist.confirmed === 8;
+
+  addCheck(
+    "Señal y entrada respetan los ocho criterios",
+    (
+      result.signal === (entryShouldBeConfirmed ? direction : "ESPERAR") &&
+      result.entry === (entryShouldBeConfirmed ? "ENTRAR AHORA" : "NO ENTRAR")
+    ),
+    `Criterios: ${result.entryChecklist.confirmed}/8; señal: ${result.signal}; entrada: ${result.entry}`
+  );
+
+  addCheck(
+    "Contador de criterios coincide con las comprobaciones",
+    result.entryChecklist.checks.filter(item => item.ok).length ===
+      result.entryChecklist.confirmed,
+    `Confirmados: ${result.entryChecklist.confirmed}; comprobaciones positivas: ${result.entryChecklist.checks.filter(item => item.ok).length}`
+  );
+
+  const expectedFreshness =
+    timeframes["1m"].ageSeconds <= 120 &&
+    timeframes["5m"].ageSeconds <= 600 &&
+    timeframes["15m"].ageSeconds <= 1800;
+
+  addCheck(
+    "Estado de actualización coincide con la antigüedad de las velas",
+    result.allDataFresh === expectedFreshness,
+    `Esperado: ${expectedFreshness}; recibido: ${result.allDataFresh}`
+  );
+
+  const candleIntegrity = ["1m", "5m", "15m"].map(interval => {
+    const candles = timeframes[interval].candles;
+    let valid = candles.length >= 35;
+
+    for (let i = 0; i < candles.length; i++) {
+      const candle = candles[i];
+
+      if (
+        !Number.isFinite(candle.open) ||
+        !Number.isFinite(candle.high) ||
+        !Number.isFinite(candle.low) ||
+        !Number.isFinite(candle.close) ||
+        candle.high < candle.low ||
+        candle.high < candle.open ||
+        candle.high < candle.close ||
+        candle.low > candle.open ||
+        candle.low > candle.close
+      ) {
+        valid = false;
+        break;
+      }
+
+      if (i > 0 && candle.time <= candles[i - 1].time) {
+        valid = false;
+        break;
+      }
+
+      if (candle.closeTime >= Date.now()) {
+        valid = false;
+        break;
+      }
     }
-  ];
-
-  const results = scenarios.map(scenario => {
-    const recovery = evaluateRecovery(
-      "CALL",
-      syntheticA1,
-      previousRsi,
-      previousEMA9,
-      scenario.higherTimeframes
-    );
 
     return {
-      name: scenario.name,
-      description: scenario.description,
-      expected: scenario.expected,
-      actual: recovery.state,
-      passed: recovery.state === scenario.expected,
-      direction: recovery.direction,
-      higherTimeframes: recovery.higherTimeframes,
-      countertrend: recovery.countertrend,
-      marketReading: recovery.marketReading,
-      explanation: recovery.explanation
+      interval,
+      valid,
+      candles: candles.length
     };
   });
 
-  const passed = results.filter(item => item.passed).length;
+  addCheck(
+    "Integridad de velas cerradas y ordenadas",
+    candleIntegrity.every(item => item.valid),
+    candleIntegrity
+      .map(item =>
+        `${item.interval}: ${item.valid ? "correcto" : "revisar"} (${item.candles} velas)`
+      )
+      .join("; ")
+  );
+
+  const passed = checks.filter(item => item.ok).length;
 
   return {
-    success: true,
-    diagnostic: true,
-    mode: "SIMULACIÓN CONTROLADA",
-    productionAnalysis: false,
-    provider: "Datos sintéticos; no se consulta Binance",
-    warning:
-      "Esta prueba verifica la lógica de clasificación. No representa condiciones reales del mercado ni genera entradas.",
-    summary: {
-      passed,
-      total: results.length,
-      allPassed: passed === results.length
-    },
-    results
+    status: passed === checks.length ? "CONSISTENTE" : "REVISAR",
+    passed,
+    total: checks.length,
+    failed: checks.length - passed,
+    allPassed: passed === checks.length,
+    checks,
+    candleIntegrity,
+    note:
+      "Validación de coherencia interna con datos reales de Binance. No representa una probabilidad de éxito ni modifica las señales."
   };
 }
 
@@ -1052,6 +1210,13 @@ export default async function handler(req, res) {
       query.duration || url.searchParams.get("duration") || 1
     );
 
+    const testConsistency =
+      String(
+        query.testConsistency ||
+        url.searchParams.get("testConsistency") ||
+        ""
+      ) === "1";
+
     if (!ALLOWED_SYMBOLS.includes(symbol)) {
       return res.status(400).json({
         success: false,
@@ -1074,19 +1239,6 @@ export default async function handler(req, res) {
       });
     }
 
-    // Modo de diagnóstico: no consulta Binance ni analiza el mercado real.
-    const testRecovery = String(
-      query.testRecovery ||
-      url.searchParams.get("testRecovery") ||
-      ""
-    ) === "1";
-
-    if (testRecovery) {
-      res.setHeader("Cache-Control", "no-store");
-
-      return res.status(200).json(runRecoveryDiagnostic());
-    }
-
     const [candles1m, candles5m, candles15m] = await Promise.all([
       fetchCandles(symbol, "1m"),
       fetchCandles(symbol, "5m"),
@@ -1105,6 +1257,23 @@ export default async function handler(req, res) {
       duration,
       timeframes
     );
+
+    // Se ejecuta sobre el resultado real, sin alterar la señal.
+    result.consistency = runConsistencyChecks(result, timeframes);
+
+    if (testConsistency) {
+      result.consistencyTest = {
+        mode: "VALIDACIÓN EN VIVO",
+        usesRealBinanceData: true,
+        syntheticData: false,
+        productionAnalysis: true,
+        description:
+          "Se validó la coherencia interna del análisis utilizando las velas reales recibidas de Binance.",
+        passed: result.consistency.passed,
+        total: result.consistency.total,
+        allPassed: result.consistency.allPassed
+      };
+    }
 
     res.setHeader("Cache-Control", "no-store");
 
