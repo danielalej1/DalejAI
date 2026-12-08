@@ -439,11 +439,11 @@ function evaluateRecovery(
     countertrendChecks.filter(item => item.ok).length;
 
   // --------------------------------------------------
-  // NUEVO: DETECCIÓN DE RECUPERACIÓN DEL RETROCESO
+  // DETECCIÓN AVANZADA DE LAS FASES DEL RETROCESO
   // --------------------------------------------------
 
   const pullbackDetected =
-    higherTimeframesAligned && countertrendScore >= 2;
+    higherTimeframesAligned && countertrendScore >= 1;
 
   const pullbackRecoveryChecks = [
     {
@@ -478,6 +478,13 @@ function evaluateRecovery(
   const confirmedMomentumImprovement =
     rsiDirectional || histogramDirectional;
 
+  const decelerationEvidence =
+    rsiDirectional ||
+    histogramDirectional ||
+    macdGapNarrowing ||
+    priceDirectional ||
+    candleDirectional;
+
   const recoveryConfirmed =
     pullbackDetected &&
     pullbackRecoveryScore >= 3 &&
@@ -487,36 +494,50 @@ function evaluateRecovery(
 
   let pullbackRecoveryState = "SIN_RETROCESO";
   let pullbackRecoveryTitle = "SIN RETROCESO IDENTIFICADO";
+
   let pullbackRecoveryExplanation =
-    "No se cumplen las condiciones para identificar un retroceso dentro de una tendencia superior alineada.";
+    "No se detecta presión contraria suficiente dentro de una tendencia superior alineada.";
 
   if (pullbackDetected) {
     if (recoveryConfirmed) {
       pullbackRecoveryState = "RECUPERACION_CONFIRMADA";
+
       pullbackRecoveryTitle = bullish
         ? "RECUPERACIÓN ALCISTA CONFIRMADA"
         : "RECUPERACIÓN BAJISTA CONFIRMADA";
 
       pullbackRecoveryExplanation =
-        "El precio ha recuperado EMA9, la vela confirma el movimiento y al menos uno de los indicadores de impulso mejora en la dirección evaluada. La recuperación del retroceso muestra confirmaciones técnicas, pero todavía debe superar los ocho criterios originales para autorizar una entrada.";
+        "El precio recuperó EMA9, la vela confirma el movimiento y el RSI o el histograma MACD mejora en la dirección evaluada. La recuperación está respaldada por varias señales, pero no autoriza por sí sola una entrada.";
 
     } else if (pullbackRecoveryScore >= 2) {
       pullbackRecoveryState = "RECUPERACION_INICIAL";
+
       pullbackRecoveryTitle = bullish
         ? "PRIMERAS SEÑALES DE RECUPERACIÓN ALCISTA"
         : "PRIMERAS SEÑALES DE RECUPERACIÓN BAJISTA";
 
       pullbackRecoveryExplanation =
-        "Aparecen algunas señales de mejora, pero todavía no se cumplen todas las condiciones necesarias para confirmar la recuperación. Esperar una confirmación adicional.";
+        "Se observan al menos dos señales favorables de recuperación. Todavía falta una confirmación más sólida del precio, de la vela y del impulso.";
+
+    } else if (decelerationEvidence) {
+      pullbackRecoveryState = "RETROCESO_EN_DESACELERACION";
+
+      pullbackRecoveryTitle = bullish
+        ? "RETROCESO BAJISTA PERDIENDO FUERZA"
+        : "RETROCESO ALCISTA PERDIENDO FUERZA";
+
+      pullbackRecoveryExplanation =
+        "La presión contraria empieza a perder fuerza: aparece alguna señal de mejora en el impulso, el precio o la vela. Todavía no hay suficientes confirmaciones para afirmar que el retroceso terminó.";
 
     } else {
       pullbackRecoveryState = "RETROCESO_ACTIVO";
+
       pullbackRecoveryTitle = bullish
         ? "RETROCESO BAJISTA TODAVÍA ACTIVO"
         : "RETROCESO ALCISTA TODAVÍA ACTIVO";
 
       pullbackRecoveryExplanation =
-        "Las temporalidades superiores mantienen la tendencia principal, pero el minuto todavía no muestra suficientes señales de recuperación. No anticipar el final del retroceso.";
+        "La presión contraria continúa y todavía no aparecen señales suficientes de desaceleración. No anticipar el final del retroceso.";
     }
   }
 
@@ -535,6 +556,7 @@ function evaluateRecovery(
       rsiDirectional,
       histogramDirectional,
       confirmedMomentumImprovement,
+      decelerationEvidence,
       recoveryConfirmed
     },
 
@@ -543,11 +565,11 @@ function evaluateRecovery(
     entryAuthorization: false,
 
     note:
-      "Detección informativa de recuperación del retroceso. No modifica ni sustituye los ocho criterios de entrada."
+      "Clasificación informativa de las fases del retroceso. No modifica ni sustituye los ocho criterios originales de entrada."
   };
 
   // --------------------------------------------------
-  // CLASIFICACIÓN ORIGINAL DEL MOVIMIENTO
+  // CLASIFICACIÓN GENERAL DEL MOVIMIENTO
   // --------------------------------------------------
 
   const rsiExtreme = a1.rsi >= 70 || a1.rsi <= 30;
@@ -705,7 +727,6 @@ function evaluateRecovery(
       checks: countertrendChecks
     },
 
-    // NUEVA SECCIÓN
     pullbackRecovery,
 
     checks: continuationChecks,
@@ -740,7 +761,7 @@ function evaluateRecovery(
 /*
  * VALIDACIÓN DE CONSISTENCIA
  *
- * Esta función revisa el resultado real de Binance.
+ * Revisa el resultado real de Binance.
  * No cambia señales, puntuaciones ni criterios de entrada.
  */
 
@@ -886,27 +907,33 @@ function runConsistencyChecks(result, timeframes) {
   );
 
   // --------------------------------------------------
-  // NUEVA VALIDACIÓN DE RECUPERACIÓN DEL RETROCESO
+  // VALIDACIÓN DE LAS CUATRO FASES DEL RETROCESO
   // --------------------------------------------------
 
-  const pullbackRecovery = recovery.pullbackRecovery;
-  const pullbackSignals = pullbackRecovery.signals;
+  const pullback = recovery.pullbackRecovery;
+  const signals = pullback.signals;
 
   const expectedPullbackDetected =
-    aligned && counterScore >= 2;
+    aligned && counterScore >= 1;
 
   const expectedPullbackScore =
-    pullbackRecovery.checks.filter(item => item.ok).length;
+    pullback.checks.filter(item => item.ok).length;
+
+  const expectedMomentumImprovement =
+    signals.rsiDirectional || signals.histogramDirectional;
+
+  const expectedDeceleration =
+    expectedMomentumImprovement ||
+    recovery.macdGapNarrowing ||
+    signals.priceDirectional ||
+    signals.candleDirectional;
 
   const expectedRecoveryConfirmed =
     expectedPullbackDetected &&
     expectedPullbackScore >= 3 &&
-    pullbackSignals.priceDirectional &&
-    pullbackSignals.candleDirectional &&
-    (
-      pullbackSignals.rsiDirectional ||
-      pullbackSignals.histogramDirectional
-    );
+    signals.priceDirectional &&
+    signals.candleDirectional &&
+    expectedMomentumImprovement;
 
   let expectedPullbackState = "SIN_RETROCESO";
 
@@ -915,36 +942,49 @@ function runConsistencyChecks(result, timeframes) {
       expectedPullbackState = "RECUPERACION_CONFIRMADA";
     } else if (expectedPullbackScore >= 2) {
       expectedPullbackState = "RECUPERACION_INICIAL";
+    } else if (expectedDeceleration) {
+      expectedPullbackState = "RETROCESO_EN_DESACELERACION";
     } else {
       expectedPullbackState = "RETROCESO_ACTIVO";
     }
   }
 
   addCheck(
-    "Detección de retroceso coincide con las temporalidades y señales",
-    pullbackSignals.pullbackDetected === expectedPullbackDetected,
-    `Esperado: ${expectedPullbackDetected}; recibido: ${pullbackSignals.pullbackDetected}`
+    "Detección de retroceso coincide con temporalidades y presión contraria",
+    signals.pullbackDetected === expectedPullbackDetected,
+    `Esperado: ${expectedPullbackDetected}; recibido: ${signals.pullbackDetected}`
   );
 
   addCheck(
     "Puntuación de recuperación coincide con sus cuatro comprobaciones",
-    pullbackRecovery.score === expectedPullbackScore &&
-      pullbackRecovery.checks.length === 4 &&
-      pullbackRecovery.total === 4,
-    `Esperado: ${expectedPullbackScore}/4; recibido: ${pullbackRecovery.score}/${pullbackRecovery.total}`
+    pullback.score === expectedPullbackScore &&
+      pullback.checks.length === 4 &&
+      pullback.total === 4,
+    `Esperado: ${expectedPullbackScore}/4; recibido: ${pullback.score}/${pullback.total}`
   );
 
   addCheck(
-    "Clasificación de recuperación del retroceso coherente",
-    pullbackRecovery.state === expectedPullbackState,
-    `Esperado: ${expectedPullbackState}; recibido: ${pullbackRecovery.state}`
+    "Detección de desaceleración coincide con sus señales",
+    signals.decelerationEvidence === expectedDeceleration,
+    `Esperado: ${expectedDeceleration}; recibido: ${signals.decelerationEvidence}`
+  );
+
+  addCheck(
+    "Clasificación de las cuatro fases del retroceso",
+    pullback.state === expectedPullbackState,
+    `Esperado: ${expectedPullbackState}; recibido: ${pullback.state}`
+  );
+
+  addCheck(
+    "Recuperación confirmada requiere precio, vela e impulso",
+    signals.recoveryConfirmed === expectedRecoveryConfirmed,
+    `Esperado: ${expectedRecoveryConfirmed}; recibido: ${signals.recoveryConfirmed}`
   );
 
   addCheck(
     "Recuperación del retroceso no autoriza entradas",
-    pullbackRecovery.entryAuthorization === false &&
-      pullbackSignals.recoveryConfirmed === expectedRecoveryConfirmed,
-    "La recuperación es informativa y no modifica la autorización de entrada."
+    pullback.entryAuthorization === false,
+    "La clasificación del retroceso no puede autorizar una entrada."
   );
 
   const expectedMarketReading = {
@@ -1435,7 +1475,6 @@ export default async function handler(req, res) {
       timeframes
     );
 
-    // Validación con datos reales, sin alterar la señal.
     result.consistency = runConsistencyChecks(result, timeframes);
 
     if (testConsistency) {
