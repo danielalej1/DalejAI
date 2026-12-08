@@ -274,15 +274,36 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
   const previous = a1.previous;
   const macd = a1.macd;
 
+  const rsiChange = a1.rsi - previousRsi;
+  const histogramChange =
+    macd.histogram - macd.previousHistogram;
+
   const rsiDirectional = bullish
-    ? a1.rsi > previousRsi
-    : a1.rsi < previousRsi;
+    ? rsiChange > 0
+    : rsiChange < 0;
+
+  const rsiOpposite = bullish
+    ? rsiChange < 0
+    : rsiChange > 0;
 
   const histogramDirectional = bullish
-    ? macd.histogram > macd.previousHistogram
-    : macd.histogram < macd.previousHistogram;
+    ? histogramChange > 0
+    : histogramChange < 0;
+
+  const histogramOpposite = bullish
+    ? histogramChange < 0
+    : histogramChange > 0;
+
+  const macdAligned = bullish
+    ? macd.histogram > 0
+    : macd.histogram < 0;
+
+  const macdOppositeSide = bullish
+    ? macd.histogram < 0
+    : macd.histogram > 0;
 
   const macdGapNow = Math.abs(macd.macd - macd.signal);
+
   const macdGapBefore = Math.abs(
     macd.previousMACD - macd.previousSignal
   );
@@ -298,21 +319,27 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
     ? last.close < a1.ema9
     : last.close > a1.ema9;
 
+  const emaCrossOpposite = bullish
+    ? last.close < a1.ema9 &&
+      previous.close >= previousEMA9
+    : last.close > a1.ema9 &&
+      previous.close <= previousEMA9;
+
   const candleDirectional = bullish
-    ? last.close > last.open && last.close > previous.close
-    : last.close < last.open && last.close < previous.close;
+    ? last.close > last.open &&
+      last.close > previous.close
+    : last.close < last.open &&
+      last.close < previous.close;
 
   const candleOpposite = bullish
-    ? last.close < last.open && last.close < previous.close
-    : last.close > last.open && last.close > previous.close;
+    ? last.close < last.open &&
+      last.close < previous.close
+    : last.close > last.open &&
+      last.close > previous.close;
 
   const macdCrossOpposite = bullish
     ? macd.crossDown
     : macd.crossUp;
-
-  const emaCrossOpposite = bullish
-    ? last.close < a1.ema9 && previous.close >= previousEMA9
-    : last.close > a1.ema9 && previous.close <= previousEMA9;
 
   const continuationChecks = [
     {
@@ -320,9 +347,7 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
       ok: rsiDirectional
     },
     {
-      name: bullish
-        ? "Histograma MACD fortaleciéndose al alza"
-        : "Histograma MACD fortaleciéndose a la baja",
+      name: "Histograma MACD mejorando en dirección evaluada",
       ok: histogramDirectional
     },
     {
@@ -343,11 +368,11 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
 
   const exhaustionChecks = [
     {
-      name: "RSI perdiendo fuerza direccional",
+      name: "RSI sin avance direccional",
       ok: !rsiDirectional
     },
     {
-      name: "Histograma perdiendo fuerza direccional",
+      name: "Histograma MACD sin avance direccional",
       ok: !histogramDirectional
     },
     {
@@ -367,11 +392,11 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
   const countertrendChecks = [
     {
       name: "RSI moviéndose en dirección contraria",
-      ok: !rsiDirectional
+      ok: rsiOpposite
     },
     {
       name: "Histograma MACD moviéndose en dirección contraria",
-      ok: !histogramDirectional
+      ok: histogramOpposite
     },
     {
       name: "Cruce MACD contrario",
@@ -410,20 +435,37 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
     "Los indicadores no muestran una condición dominante.";
 
   if (countertrendScore >= 3) {
-    state = "REBOTE_CONTRARIO";
+    state = "MOVIMIENTO_CONTRARIO";
     title = "MOVIMIENTO CONTRARIO EN DESARROLLO";
     explanation =
-      "Se acumulan señales de movimiento contrario al escenario evaluado. Esperar confirmación antes de cambiar de dirección.";
+      "Se acumulan señales contrarias al escenario evaluado. Todavía se necesita confirmación adicional para validar una reversión.";
+  } else if (
+    continuationScore >= 3 &&
+    countertrendScore <= 1 &&
+    macdAligned
+  ) {
+    state = "CONTINUACION";
+    title = "CONTINUACIÓN DEL IMPULSO";
+    explanation =
+      "Los indicadores muestran continuidad y el histograma MACD está alineado con la dirección evaluada.";
+  } else if (
+    continuationScore >= 2 &&
+    histogramDirectional &&
+    macdOppositeSide &&
+    countertrendScore <= 1
+  ) {
+    state = "RECUPERACION";
+    title = bullish
+      ? "RECUPERACIÓN ALCISTA EN DESARROLLO"
+      : "RECUPERACIÓN BAJISTA EN DESARROLLO";
+
+    explanation =
+      "El impulso comienza a mejorar en la dirección evaluada, pero el MACD todavía no está alineado. Esperar confirmación.";
   } else if (exhaustionScore >= 3) {
     state = "AGOTAMIENTO";
     title = "POSIBLE AGOTAMIENTO";
     explanation =
       "El impulso está perdiendo fuerza. Esto no confirma por sí solo una reversión.";
-  } else if (continuationScore >= 3 && countertrendScore <= 1) {
-    state = "CONTINUACION";
-    title = "CONTINUACIÓN DEL IMPULSO";
-    explanation =
-      "Los indicadores muestran continuidad en la dirección evaluada.";
   } else if (exhaustionScore >= 2) {
     state = "AGOTAMIENTO_INICIAL";
     title = "INDICIOS DE AGOTAMIENTO";
@@ -436,47 +478,62 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
 
   if (rsiStatus === "SOBREVENTA") {
     warning +=
-      " RSI en sobreventa: existe riesgo de rebote alcista, incluso si el impulso actual es bajista.";
+      " RSI en sobreventa: vigilar posibles rebotes alcistas.";
   } else if (rsiStatus === "SOBRECOMPRA") {
     warning +=
-      " RSI en sobrecompra: existe riesgo de retroceso bajista, incluso si el impulso actual es alcista.";
+      " RSI en sobrecompra: vigilar posibles retrocesos bajistas.";
   }
 
   return {
     direction,
     state,
     title,
+
     score: continuationScore,
     total: 5,
+
     continuation: {
       score: continuationScore,
       total: 5,
       checks: continuationChecks
     },
+
     exhaustion: {
       score: exhaustionScore,
       total: 5,
       checks: exhaustionChecks
     },
+
     countertrend: {
       score: countertrendScore,
       total: 5,
       checks: countertrendChecks
     },
+
     checks: continuationChecks,
+
     rsi: round(a1.rsi, 4),
     previousRsi: round(previousRsi, 4),
+    rsiChange: round(rsiChange, 4),
     rsiStatus,
     rsiExtreme,
+
     macdMomentum: macd.momentum,
+    macdAligned,
+    macdOppositeSide,
+    histogramChange: round(histogramChange, 8),
     histogramDirectional,
+    histogramOpposite,
+
     macdGapWidening,
     macdGapNarrowing,
     macdCrossOpposite,
     emaCrossOpposite,
+
     priceDirectional,
     priceOpposite,
     reversalCandle: candleOpposite,
+
     explanation,
     warning
   };
@@ -545,7 +602,8 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     freshness["5m"] &&
     freshness["15m"];
 
-  const candleRecent = a1.ageSeconds <= 15;
+  // Se amplía el límite a 75 segundos.
+  const candleRecent = a1.ageSeconds <= 75;
 
   const macdDirectional = bullish
     ? a1.macd.histogram > 0
@@ -579,7 +637,7 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
       ok: allDataFresh
     },
     {
-      name: "Última vela de 1 minuto con antigüedad máxima de 15 segundos",
+      name: "Última vela de 1 minuto con antigüedad máxima de 75 segundos",
       ok: candleRecent
     },
     {
