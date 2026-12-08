@@ -1,77 +1,295 @@
 
-function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
-  const bullish = direction === "CALL";
+const BINANCE_URL = "https://data-api.binance.vision/api/v3/klines";
 
-  if (direction !== "CALL" && direction !== "PUT") {
-    throw new Error("Dirección inválida: debe ser CALL o PUT.");
+const ALLOWED_SYMBOLS = [
+  "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT",
+  "XRPUSDT", "DOGEUSDT", "ADAUSDT", "TRXUSDT",
+  "LINKUSDT", "AVAXUSDT", "LTCUSDT", "DOTUSDT"
+];
+
+const INTERVALS = {
+  "1min": "1m",
+  "5min": "5m",
+  "15min": "15m",
+  "1m": "1m",
+  "5m": "5m",
+  "15m": "15m"
+};
+
+const DURATIONS = [1, 2, 3, 5];
+
+function round(value, decimals = 4) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Number(number.toFixed(decimals));
+}
+
+function average(values) {
+  if (!values.length) return 0;
+  return values.reduce((sum, value) => sum + value, 0) / values.length;
+}
+
+function calculateEMA(values, period) {
+  if (!values.length) return [];
+
+  const multiplier = 2 / (period + 1);
+  const result = [];
+  let previous = values[0];
+
+  result.push(previous);
+
+  for (let i = 1; i < values.length; i++) {
+    previous = (values[i] - previous) * multiplier + previous;
+    result.push(previous);
   }
 
-  const last = a1?.last;
-  const previous = a1?.previousCandle;
-  const macd = a1?.macd;
+  return result;
+}
 
-  const requiredValues = [
-    a1?.rsi,
-    previousRsi,
-    a1?.ema9,
-    previousEMA9,
-    last?.open,
-    last?.close,
-    previous?.close,
-    macd?.macd,
-    macd?.signal,
-    macd?.previousMACD,
-    macd?.previousSignal,
-    macd?.histogram,
-    macd?.previousHistogram
+function calculateRSI(values, period = 14) {
+  if (values.length <= period) return 50;
+
+  let gains = 0;
+  let losses = 0;
+
+  for (let i = 1; i <= period; i++) {
+    const change = values[i] - values[i - 1];
+
+    if (change > 0) gains += change;
+    else losses += Math.abs(change);
+  }
+
+  let avgGain = gains / period;
+  let avgLoss = losses / period;
+
+  for (let i = period + 1; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+    const gain = Math.max(change, 0);
+    const loss = Math.max(-change, 0);
+
+    avgGain = (avgGain * (period - 1) + gain) / period;
+    avgLoss = (avgLoss * (period - 1) + loss) / period;
+  }
+
+  if (avgLoss === 0) return 100;
+
+  const rs = avgGain / avgLoss;
+  return 100 - 100 / (1 + rs);
+}
+
+function calculateMACD(values) {
+  const ema12 = calculateEMA(values, 12);
+  const ema26 = calculateEMA(values, 26);
+
+  const macdLine = values.map((_, index) =>
+    ema12[index] - ema26[index]
+  );
+
+  const signalLine = calculateEMA(macdLine, 9);
+
+  const histogram = macdLine.map((value, index) =>
+    value - signalLine[index]
+  );
+
+  const last = values.length - 1;
+  const previous = Math.max(0, last - 1);
+
+  return {
+    macd: macdLine[last],
+    signal: signalLine[last],
+    histogram: histogram[last],
+    previousMACD: macdLine[previous],
+    previousSignal: signalLine[previous],
+    previousHistogram: histogram[previous],
+    crossUp:
+      macdLine[previous] <= signalLine[previous] &&
+      macdLine[last] > signalLine[last],
+    crossDown:
+      macdLine[previous] >= signalLine[previous] &&
+      macdLine[last] < signalLine[last]
+  };
+}
+
+function calculateATR(candles, period = 14) {
+  if (candles.length < 2) return 0;
+
+  const ranges = [];
+
+  for (let i = 1; i < candles.length; i++) {
+    const current = candles[i];
+    const previous = candles[i - 1];
+
+    const trueRange = Math.max(
+      current.high - current.low,
+      Math.abs(current.high - previous.close),
+      Math.abs(current.low - previous.close)
+    );
+
+    ranges.push(trueRange);
+  }
+
+  return average(ranges.slice(-period));
+}
+
+function calculateLevels(candles) {
+  const recent = candles.slice(-20);
+
+  return {
+    support: Math.min(...recent.map(candle => candle.low)),
+    resistance: Math.max(...recent.map(candle => candle.high))
+  };
+}
+
+async function fetchCandles(symbol, interval) {
+  const url = new URL(BINANCE_URL);
+
+  url.searchParams.set("symbol", symbol);
+  url.searchParams.set("interval", interval);
+  url.searchParams.set("limit", "120");
+
+  const response = await fetch(url.toString(), {
+    headers: {
+      Accept: "application/json"
+    }
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `Binance respondió con error ${response.status} para ${interval}.`
+    );
+  }
+
+  const data = await response.json();
+
+  if (!Array.isArray(data)) {
+    throw new Error(`Respuesta inválida de Binance para ${interval}.`);
+  }
+
+  const now = Date.now();
+
+  const candles = data
+    .filter(item => Number(item[6]) < now)
+    .map(item => ({
+      time: Math.floor(Number(item[0]) / 1000),
+      open: Number(item[1]),
+      high: Number(item[2]),
+      low: Number(item[3]),
+      close: Number(item[4]),
+      volume: Number(item[5]),
+      closeTime: Number(item[6])
+    }))
+    .filter(candle =>
+      Number.isFinite(candle.close) &&
+      Number.isFinite(candle.open) &&
+      Number.isFinite(candle.high) &&
+      Number.isFinite(candle.low)
+    );
+
+  if (candles.length < 35) {
+    throw new Error(`No hay suficientes velas cerradas para ${interval}.`);
+  }
+
+  return candles;
+}
+
+function analyzeTimeframe(candles) {
+  const closes = candles.map(candle => candle.close);
+
+  const ema9Values = calculateEMA(closes, 9);
+  const ema21Values = calculateEMA(closes, 21);
+
+  const last = candles[candles.length - 1];
+  const previous = candles[candles.length - 2];
+
+  const ema9 = ema9Values[ema9Values.length - 1];
+  const ema21 = ema21Values[ema21Values.length - 1];
+
+  const rsi = calculateRSI(closes, 14);
+  const macd = calculateMACD(closes);
+  const atr = calculateATR(candles, 14);
+  const levels = calculateLevels(candles);
+
+  const bullishChecks = [
+    last.close > ema9,
+    ema9 > ema21,
+    rsi > 50,
+    macd.histogram > 0,
+    last.close > previous.close
   ];
 
-  if (!requiredValues.every(Number.isFinite)) {
-    throw new Error("Datos insuficientes para evaluar la recuperación.");
+  const bearishChecks = [
+    last.close < ema9,
+    ema9 < ema21,
+    rsi < 50,
+    macd.histogram < 0,
+    last.close < previous.close
+  ];
+
+  const bullishScore = bullishChecks.filter(Boolean).length;
+  const bearishScore = bearishChecks.filter(Boolean).length;
+
+  let trend = "MIXTA";
+
+  if (bullishScore >= 4 && bullishScore > bearishScore) {
+    trend = "ALCISTA";
+  } else if (bearishScore >= 4 && bearishScore > bullishScore) {
+    trend = "BAJISTA";
   }
 
-  // 01. Dirección del RSI
+  const ageSeconds = Math.max(
+    0,
+    Math.floor((Date.now() - last.closeTime) / 1000)
+  );
+
+  return {
+    last,
+    previous,
+    ema9,
+    previousEMA9: ema9Values[ema9Values.length - 2],
+    ema21,
+    rsi,
+    previousRsi: calculateRSI(closes.slice(0, -1), 14),
+    macd: {
+      ...macd,
+      momentum:
+        macd.histogram > macd.previousHistogram
+          ? "FORTALECIENDO"
+          : macd.histogram < macd.previousHistogram
+            ? "DEBILITANDO"
+            : "ESTABLE"
+    },
+    atr,
+    levels,
+    bullishScore,
+    bearishScore,
+    trend,
+    ageSeconds,
+    candles
+  };
+}
+
+function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
+  const bullish = direction === "CALL";
+  const last = a1.last;
+  const previous = a1.previous;
+  const macd = a1.macd;
+
   const rsiDirectional = bullish
     ? a1.rsi > previousRsi
     : a1.rsi < previousRsi;
 
-  const rsiOpposite = bullish
-    ? a1.rsi < previousRsi
-    : a1.rsi > previousRsi;
-
-  // 02. Dirección del histograma MACD
   const histogramDirectional = bullish
     ? macd.histogram > macd.previousHistogram
     : macd.histogram < macd.previousHistogram;
 
-  const histogramOpposite = bullish
-    ? macd.histogram < macd.previousHistogram
-    : macd.histogram > macd.previousHistogram;
-
-  // 03. Separación MACD
   const macdGapNow = Math.abs(macd.macd - macd.signal);
-
   const macdGapBefore = Math.abs(
     macd.previousMACD - macd.previousSignal
   );
 
-  // La separación debe favorecer la dirección evaluada.
-  const directionalGapNow = bullish
-    ? macd.macd - macd.signal
-    : macd.signal - macd.macd;
-
-  const directionalGapBefore = bullish
-    ? macd.previousMACD - macd.previousSignal
-    : macd.previousSignal - macd.previousMACD;
-
-  const macdGapWidening =
-    directionalGapNow > directionalGapBefore &&
-    directionalGapNow > 0 &&
-    directionalGapBefore > 0;
-
+  const macdGapWidening = macdGapNow > macdGapBefore;
   const macdGapNarrowing = macdGapNow < macdGapBefore;
 
-  // 04. Posición del precio respecto a EMA9
   const priceDirectional = bullish
     ? last.close > a1.ema9
     : last.close < a1.ema9;
@@ -80,42 +298,35 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
     ? last.close < a1.ema9
     : last.close > a1.ema9;
 
-  // 05. Confirmación mediante velas
   const candleDirectional = bullish
-    ? last.close > last.open &&
-      last.close > previous.close
-    : last.close < last.open &&
-      last.close < previous.close;
+    ? last.close > last.open && last.close > previous.close
+    : last.close < last.open && last.close < previous.close;
 
   const candleOpposite = bullish
-    ? last.close < last.open &&
-      last.close < previous.close
-    : last.close > last.open &&
-      last.close > previous.close;
+    ? last.close < last.open && last.close < previous.close
+    : last.close > last.open && last.close > previous.close;
 
-  // 06. Cruces contrarios
   const macdCrossOpposite = bullish
-    ? macd.crossDown === true
-    : macd.crossUp === true;
+    ? macd.crossDown
+    : macd.crossUp;
 
   const emaCrossOpposite = bullish
-    ? last.close < a1.ema9 &&
-      previous.close >= previousEMA9
-    : last.close > a1.ema9 &&
-      previous.close <= previousEMA9;
+    ? last.close < a1.ema9 && previous.close >= previousEMA9
+    : last.close > a1.ema9 && previous.close <= previousEMA9;
 
-  // 07. Continuación
   const continuationChecks = [
     {
       name: bullish ? "RSI avanzando al alza" : "RSI avanzando a la baja",
       ok: rsiDirectional
     },
     {
-      name: "Histograma MACD fortaleciéndose",
+      name: bullish
+        ? "Histograma MACD fortaleciéndose al alza"
+        : "Histograma MACD fortaleciéndose a la baja",
       ok: histogramDirectional
     },
     {
-      name: "Separación MACD favorable aumentando",
+      name: "Separación MACD aumentando",
       ok: macdGapWidening
     },
     {
@@ -123,23 +334,24 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
       ok: priceDirectional
     },
     {
-      name: "Vela de continuación confirmada",
+      name: bullish
+        ? "Vela de continuación alcista"
+        : "Vela de continuación bajista",
       ok: candleDirectional
     }
   ];
 
-  // 08. Agotamiento
   const exhaustionChecks = [
     {
       name: "RSI perdiendo fuerza direccional",
-      ok: rsiOpposite
+      ok: !rsiDirectional
     },
     {
-      name: "Histograma MACD perdiendo fuerza",
-      ok: histogramOpposite
+      name: "Histograma perdiendo fuerza direccional",
+      ok: !histogramDirectional
     },
     {
-      name: "Separación MACD reduciéndose",
+      name: "Líneas MACD acercándose",
       ok: macdGapNarrowing
     },
     {
@@ -152,15 +364,14 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
     }
   ];
 
-  // 09. Movimiento contrario
   const countertrendChecks = [
     {
       name: "RSI moviéndose en dirección contraria",
-      ok: rsiOpposite
+      ok: !rsiDirectional
     },
     {
       name: "Histograma MACD moviéndose en dirección contraria",
-      ok: histogramOpposite
+      ok: !histogramDirectional
     },
     {
       name: "Cruce MACD contrario",
@@ -176,17 +387,15 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
     }
   ];
 
-  // 10. Puntuaciones
   const continuationScore =
-    continuationChecks.filter(x => x.ok).length;
+    continuationChecks.filter(item => item.ok).length;
 
   const exhaustionScore =
-    exhaustionChecks.filter(x => x.ok).length;
+    exhaustionChecks.filter(item => item.ok).length;
 
   const countertrendScore =
-    countertrendChecks.filter(x => x.ok).length;
+    countertrendChecks.filter(item => item.ok).length;
 
-  // 11. Estado RSI
   const rsiExtreme = a1.rsi >= 70 || a1.rsi <= 30;
 
   const rsiStatus = a1.rsi >= 70
@@ -195,107 +404,437 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
       ? "SOBREVENTA"
       : "NORMAL";
 
-  // 12. Clasificación del movimiento
   let state = "MIXTO";
   let title = "MOVIMIENTO MIXTO";
-
   let explanation =
     "Los indicadores no muestran una condición dominante.";
 
   if (countertrendScore >= 3) {
     state = "REBOTE_CONTRARIO";
     title = "MOVIMIENTO CONTRARIO EN DESARROLLO";
-
     explanation =
-      "Existen varias confirmaciones de movimiento contrario. Esperar validación adicional antes de cambiar de dirección.";
-
-  } else if (
-    exhaustionScore >= 3 &&
-    continuationScore <= 2
-  ) {
+      "Se acumulan señales de movimiento contrario al escenario evaluado. Esperar confirmación antes de cambiar de dirección.";
+  } else if (exhaustionScore >= 3) {
     state = "AGOTAMIENTO";
     title = "POSIBLE AGOTAMIENTO";
-
     explanation =
-      "El impulso está perdiendo fuerza. Todavía no existe confirmación suficiente de reversión.";
-
-  } else if (
-    continuationScore >= 3 &&
-    countertrendScore <= 1
-  ) {
+      "El impulso está perdiendo fuerza. Esto no confirma por sí solo una reversión.";
+  } else if (continuationScore >= 3 && countertrendScore <= 1) {
     state = "CONTINUACION";
     title = "CONTINUACIÓN DEL IMPULSO";
-
     explanation =
-      "Los indicadores muestran condiciones favorables para continuar en la dirección evaluada.";
-
+      "Los indicadores muestran continuidad en la dirección evaluada.";
   } else if (exhaustionScore >= 2) {
     state = "AGOTAMIENTO_INICIAL";
     title = "INDICIOS DE AGOTAMIENTO";
-
     explanation =
-      "Algunos indicadores muestran pérdida de fuerza. Esperar nuevas confirmaciones.";
+      "Algunos indicadores comienzan a perder fuerza. Todavía no hay confirmación de reversión.";
   }
 
-  // 13. Advertencias
   let warning =
     "Evaluación informativa. No autoriza entradas ni sustituye los ocho criterios técnicos.";
 
   if (rsiStatus === "SOBREVENTA") {
     warning +=
-      " RSI en sobreventa: vigilar posibles rebotes alcistas.";
+      " RSI en sobreventa: existe riesgo de rebote alcista, incluso si el impulso actual es bajista.";
   } else if (rsiStatus === "SOBRECOMPRA") {
     warning +=
-      " RSI en sobrecompra: vigilar posibles retrocesos bajistas.";
+      " RSI en sobrecompra: existe riesgo de retroceso bajista, incluso si el impulso actual es alcista.";
   }
 
-  // 14. Resultado
   return {
     direction,
     state,
     title,
-
     score: continuationScore,
     total: 5,
-
     continuation: {
       score: continuationScore,
       total: 5,
       checks: continuationChecks
     },
-
     exhaustion: {
       score: exhaustionScore,
       total: 5,
       checks: exhaustionChecks
     },
-
     countertrend: {
       score: countertrendScore,
       total: 5,
       checks: countertrendChecks
     },
-
     checks: continuationChecks,
-
     rsi: round(a1.rsi, 4),
     previousRsi: round(previousRsi, 4),
     rsiStatus,
     rsiExtreme,
-
     macdMomentum: macd.momentum,
     histogramDirectional,
-    histogramOpposite,
     macdGapWidening,
     macdGapNarrowing,
     macdCrossOpposite,
     emaCrossOpposite,
-
     priceDirectional,
     priceOpposite,
     reversalCandle: candleOpposite,
-
     explanation,
     warning
   };
+}
+
+function buildAnalysis(symbol, interval, duration, timeframes) {
+  const a1 = timeframes["1m"];
+  const a5 = timeframes["5m"];
+  const a15 = timeframes["15m"];
+
+  let direction = "CALL";
+
+  if (a15.trend === "BAJISTA" && a5.trend === "BAJISTA") {
+    direction = "PUT";
+  } else if (
+    a15.trend === "ALCISTA" &&
+    a5.trend === "ALCISTA"
+  ) {
+    direction = "CALL";
+  } else if (a1.bearishScore > a1.bullishScore) {
+    direction = "PUT";
+  }
+
+  const bullish = direction === "CALL";
+
+  const trend15 = bullish
+    ? a15.trend === "ALCISTA"
+    : a15.trend === "BAJISTA";
+
+  const trend5 = bullish
+    ? a5.trend === "ALCISTA"
+    : a5.trend === "BAJISTA";
+
+  const directionalScore = bullish
+    ? a1.bullishScore
+    : a1.bearishScore;
+
+  const oppositeScore = bullish
+    ? a1.bearishScore
+    : a1.bullishScore;
+
+  const directionalStrength =
+    directionalScore >= 4 && directionalScore > oppositeScore;
+
+  const last = a1.last;
+  const previous = a1.previous;
+
+  const confirmingCandle = bullish
+    ? last.close > last.open && last.close > previous.close
+    : last.close < last.open && last.close < previous.close;
+
+  const room = bullish
+    ? a1.levels.resistance - last.close
+    : last.close - a1.levels.support;
+
+  const roomToLevel = room > a1.atr * 0.35;
+
+  const freshness = {
+    "1m": a1.ageSeconds <= 120,
+    "5m": a5.ageSeconds <= 600,
+    "15m": a15.ageSeconds <= 1800
+  };
+
+  const allDataFresh =
+    freshness["1m"] &&
+    freshness["5m"] &&
+    freshness["15m"];
+
+  const candleRecent = a1.ageSeconds <= 15;
+
+  const macdDirectional = bullish
+    ? a1.macd.histogram > 0
+    : a1.macd.histogram < 0;
+
+  const checks = [
+    {
+      name: "Tendencia de 15 minutos " + (bullish ? "alcista" : "bajista"),
+      ok: trend15
+    },
+    {
+      name: "Tendencia de 5 minutos " + (bullish ? "alcista" : "bajista"),
+      ok: trend5
+    },
+    {
+      name: "Fuerza direccional en 1 minuto (mínimo 4 de 5)",
+      ok: directionalStrength
+    },
+    {
+      name: "Vela de confirmación " + (bullish ? "alcista" : "bajista"),
+      ok: confirmingCandle
+    },
+    {
+      name: bullish
+        ? "Espacio disponible antes de la resistencia"
+        : "Espacio disponible antes del soporte",
+      ok: roomToLevel
+    },
+    {
+      name: "Datos de mercado actualizados en las tres temporalidades",
+      ok: allDataFresh
+    },
+    {
+      name: "Última vela de 1 minuto con antigüedad máxima de 15 segundos",
+      ok: candleRecent
+    },
+    {
+      name: "Histograma MACD en dirección " + (bullish ? "alcista" : "bajista"),
+      ok: macdDirectional
+    }
+  ];
+
+  const confirmed = checks.filter(item => item.ok).length;
+  const pending = checks.filter(item => !item.ok).map(item => item.name);
+
+  const confidenceScore = Math.round((confirmed / 8) * 100);
+
+  let confidenceLabel = "BAJA";
+
+  if (confidenceScore >= 75) {
+    confidenceLabel = "FUERTE";
+  } else if (confidenceScore >= 50) {
+    confidenceLabel = "MODERADA";
+  }
+
+  const entryConfirmed = confirmed === 8;
+
+  const recovery = evaluateRecovery(
+    direction,
+    a1,
+    a1.previousRsi,
+    a1.previousEMA9
+  );
+
+  const rsiStatus = a1.rsi >= 70
+    ? "SOBRECOMPRA"
+    : a1.rsi <= 30
+      ? "SOBREVENTA"
+      : "NORMAL";
+
+  let rsiAlert = "";
+
+  if (rsiStatus === "SOBRECOMPRA") {
+    rsiAlert =
+      "RSI en sobrecompra. Vigilar posibles retrocesos bajistas.";
+  } else if (rsiStatus === "SOBREVENTA") {
+    rsiAlert =
+      "RSI en sobreventa. Vigilar posibles rebotes alcistas.";
+  }
+
+  let reason = entryConfirmed
+    ? "Los ocho criterios técnicos están confirmados. La entrada cumple las condiciones evaluadas."
+    : "No hay suficientes condiciones para validar el escenario.";
+
+  if (!allDataFresh) {
+    reason = "Hay datos desactualizados en una o más temporalidades. Esperar actualización.";
+  } else if (!candleRecent && confirmed < 8) {
+    reason += " Esperar una vela reciente y una nueva confirmación.";
+  }
+
+  const durationAssessment = {
+    duration,
+    unit: "minutos",
+    atr: round(a1.atr),
+    assessment:
+      duration === 1
+        ? "Operación de muy corto plazo. Requiere confirmación inmediata."
+        : duration <= 3
+          ? "Duración corta. Vigilar continuidad del impulso."
+          : "Duración de 5 minutos. Considerar la estabilidad de las temporalidades superiores."
+  };
+
+  return {
+    success: true,
+    provider: "Binance",
+    symbol,
+    interval,
+    duration,
+
+    signal: entryConfirmed ? direction : "ESPERAR",
+    entry: entryConfirmed ? "ENTRAR AHORA" : "NO ENTRAR",
+    reason,
+
+    setupStatus: {
+      state: entryConfirmed ? "CONFIRMADO" : "ESPERAR",
+      title: entryConfirmed
+        ? "ENTRADA TÉCNICAMENTE CONFIRMADA"
+        : "ESCENARIO EN OBSERVACIÓN",
+      direction,
+      explanation: reason,
+      pending,
+      recovery
+    },
+
+    confidence: {
+      score: confidenceScore,
+      label: confidenceLabel,
+      confirmed,
+      total: 8,
+      directionEvaluated: direction,
+      meaning: "Porcentaje de criterios técnicos cumplidos; no representa probabilidad de ganar."
+    },
+
+    scores: {
+      bullish: a1.bullishScore,
+      bearish: a1.bearishScore,
+      directionEvaluated: direction
+    },
+
+    indicators: {
+      RSI: round(a1.rsi, 2),
+      EMA9: round(a1.ema9),
+      EMA21: round(a1.ema21),
+      MACD: round(a1.macd.macd),
+      MACDHistogram: round(a1.macd.histogram),
+      ATR: round(a1.atr)
+    },
+
+    levels: {
+      support: round(a1.levels.support),
+      resistance: round(a1.levels.resistance)
+    },
+
+    rsiStatus,
+    rsiAlert,
+
+    entryChecklist: {
+      directionEvaluated: direction,
+      confirmed,
+      total: 8,
+      pending,
+      checks
+    },
+
+    dataFreshness: {
+      "1m": {
+        ageSeconds: a1.ageSeconds,
+        fresh: freshness["1m"]
+      },
+      "5m": {
+        ageSeconds: a5.ageSeconds,
+        fresh: freshness["5m"]
+      },
+      "15m": {
+        ageSeconds: a15.ageSeconds,
+        fresh: freshness["15m"]
+      }
+    },
+
+    allDataFresh,
+
+    durationAssessment,
+
+    multiTimeframe: {
+      "1m": {
+        trend: a1.trend,
+        bullish: a1.bullishScore,
+        bearish: a1.bearishScore,
+        ageSeconds: a1.ageSeconds
+      },
+      "5m": {
+        trend: a5.trend,
+        bullish: a5.bullishScore,
+        bearish: a5.bearishScore,
+        ageSeconds: a5.ageSeconds
+      },
+      "15m": {
+        trend: a15.trend,
+        bullish: a15.bullishScore,
+        bearish: a15.bearishScore,
+        ageSeconds: a15.ageSeconds
+      }
+    },
+
+    analyzedAt: new Date().toISOString()
+  };
+}
+
+export default async function handler(req, res) {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({
+      success: false,
+      error: "Método no permitido. Utiliza GET."
+    });
+  }
+
+  try {
+    const query = req.query || {};
+    const url = new URL(req.url, "http://localhost");
+
+    const symbol = String(
+      query.symbol || url.searchParams.get("symbol") || "BTCUSDT"
+    ).toUpperCase();
+
+    const requestedInterval = String(
+      query.interval || url.searchParams.get("interval") || "1min"
+    ).toLowerCase();
+
+    const interval = INTERVALS[requestedInterval];
+
+    const duration = Number(
+      query.duration || url.searchParams.get("duration") || 1
+    );
+
+    if (!ALLOWED_SYMBOLS.includes(symbol)) {
+      return res.status(400).json({
+        success: false,
+        error: "Activo no permitido.",
+        allowedSymbols: ALLOWED_SYMBOLS
+      });
+    }
+
+    if (!interval) {
+      return res.status(400).json({
+        success: false,
+        error: "Temporalidad no válida. Utiliza 1min, 5min o 15min."
+      });
+    }
+
+    if (!DURATIONS.includes(duration)) {
+      return res.status(400).json({
+        success: false,
+        error: "Duración no válida. Utiliza 1, 2, 3 o 5 minutos."
+      });
+    }
+
+    const [candles1m, candles5m, candles15m] = await Promise.all([
+      fetchCandles(symbol, "1m"),
+      fetchCandles(symbol, "5m"),
+      fetchCandles(symbol, "15m")
+    ]);
+
+    const timeframes = {
+      "1m": analyzeTimeframe(candles1m),
+      "5m": analyzeTimeframe(candles5m),
+      "15m": analyzeTimeframe(candles15m)
+    };
+
+    const result = buildAnalysis(
+      symbol,
+      interval,
+      duration,
+      timeframes
+    );
+
+    res.setHeader("Cache-Control", "no-store");
+    return res.status(200).json(result);
+
+  } catch (error) {
+    console.error("DALEJAI NEXUS ANALYZE ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      provider: "Binance",
+      signal: "ESPERAR",
+      entry: "NO ENTRAR",
+      reason: "No se pudo completar el análisis del mercado.",
+      error: error.message || "Error interno del servidor."
+    });
+  }
 }
