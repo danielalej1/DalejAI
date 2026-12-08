@@ -287,6 +287,10 @@ function evaluateRecovery(
     ? trend5 === "ALCISTA" && trend15 === "ALCISTA"
     : trend5 === "BAJISTA" && trend15 === "BAJISTA";
 
+  const higherTimeframesOpposed = bullish
+    ? trend5 === "BAJISTA" && trend15 === "BAJISTA"
+    : trend5 === "ALCISTA" && trend15 === "ALCISTA";
+
   const rsiChange = a1.rsi - previousRsi;
   const histogramChange =
     macd.histogram - macd.previousHistogram;
@@ -449,21 +453,65 @@ function evaluateRecovery(
 
   let marketReading = "SIN_CLASIFICAR";
 
-  if (countertrendScore >= 4) {
+  /*
+   * PRIORIDAD DE CLASIFICACIÓN:
+   *
+   * 1. Si las dos temporalidades superiores siguen alineadas
+   *    con la dirección evaluada, no se declara reversión.
+   *
+   * 2. Una reversión confirmada exige cuatro señales contrarias
+   *    y que 5m y 15m estén alineadas en dirección opuesta.
+   *
+   * 3. Si las temporalidades superiores están mixtas,
+   *    se informa presión contraria, no reversión confirmada.
+   */
+
+  if (
+    countertrendScore >= 4 &&
+    higherTimeframesOpposed
+  ) {
     state = "REVERSIÓN_CONFIRMADA";
-    title = "MOVIMIENTO CONTRARIO CONFIRMADO";
+    title = "REVERSIÓN RESPALDADA POR TEMPORALIDADES SUPERIORES";
     marketReading = "REVERSIÓN";
 
     explanation =
-      "Cuatro o más señales muestran presión contraria al escenario evaluado. Existe mayor confirmación técnica de un movimiento contrario, pero no garantiza un cambio de tendencia.";
+      "Cuatro o más señales contrarias aparecen en 1 minuto y las tendencias de 5 y 15 minutos también respaldan la dirección opuesta. Hay confirmación técnica multitemporal, aunque no garantiza continuidad del movimiento.";
 
-  } else if (countertrendScore === 3) {
+  } else if (
+    higherTimeframesAligned &&
+    countertrendScore >= 3
+  ) {
+    state = "RETROCESO";
+    title = bullish
+      ? "RETROCESO BAJISTA EN TENDENCIA ALCISTA"
+      : "RETROCESO ALCISTA EN TENDENCIA BAJISTA";
+
+    marketReading = "RETROCESO TEMPORAL";
+
+    explanation =
+      "El minuto presenta varias señales contrarias, pero las tendencias de 5 y 15 minutos siguen alineadas con la dirección principal. Se clasifica como retroceso temporal y no como reversión confirmada.";
+
+  } else if (
+    higherTimeframesAligned &&
+    countertrendScore >= 1
+  ) {
     state = "PRESION_CONTRARIA";
-    title = "PRESIÓN CONTRARIA";
+    title = "PRESIÓN CONTRARIA DE CORTO PLAZO";
     marketReading = "PRESIÓN CONTRARIA";
 
     explanation =
-      "Se detectan tres señales contrarias al escenario. Existe presión de corto plazo, pero todavía no hay confirmación suficiente de reversión.";
+      "Aparecen señales contrarias en el minuto, mientras 5 y 15 minutos mantienen la dirección principal. Vigilar si la presión se convierte en un retroceso más profundo.";
+
+  } else if (
+    countertrendScore >= 4 &&
+    !higherTimeframesAligned
+  ) {
+    state = "PRESION_CONTRARIA";
+    title = "PRESIÓN CONTRARIA SIN CONFIRMACIÓN MULTITEMPORAL";
+    marketReading = "PRESIÓN CONTRARIA";
+
+    explanation =
+      "El minuto muestra señales contrarias importantes, pero las temporalidades superiores no confirman conjuntamente una reversión. No clasificar todavía como cambio de tendencia confirmado.";
 
   } else if (
     continuationScore >= 3 &&
@@ -504,21 +552,6 @@ function evaluateRecovery(
     explanation =
       "El impulso está perdiendo fuerza. Esto no confirma por sí solo una reversión.";
 
-  } else if (
-    higherTimeframesAligned &&
-    countertrendScore >= 1 &&
-    countertrendScore <= 2
-  ) {
-    state = "RETROCESO";
-    title = bullish
-      ? "RETROCESO TEMPORAL EN TENDENCIA ALCISTA"
-      : "RETROCESO TEMPORAL EN TENDENCIA BAJISTA";
-
-    marketReading = "RETROCESO TEMPORAL";
-
-    explanation =
-      "El movimiento de corto plazo presenta señales contrarias, pero las tendencias de 5 y 15 minutos siguen alineadas con la dirección principal. Puede tratarse de un retroceso temporal; esperar una nueva confirmación.";
-
   } else if (exhaustionScore >= 2) {
     state = "AGOTAMIENTO_INICIAL";
     title = "INDICIOS DE AGOTAMIENTO";
@@ -548,7 +581,8 @@ function evaluateRecovery(
     higherTimeframes: {
       "5m": trend5,
       "15m": trend15,
-      aligned: higherTimeframesAligned
+      aligned: higherTimeframesAligned,
+      opposed: higherTimeframesOpposed
     },
 
     score: continuationScore,
@@ -670,6 +704,7 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     ? a1.macd.histogram > 0
     : a1.macd.histogram < 0;
 
+  // Los ocho criterios originales permanecen intactos.
   const checks = [
     {
       name: "Tendencia de 15 minutos " + (bullish ? "alcista" : "bajista"),
