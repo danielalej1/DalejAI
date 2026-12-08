@@ -8,36 +8,31 @@ const ALLOWED_SYMBOLS = [
 ];
 
 const INTERVALS = {
-  "1min": "1m",
-  "5min": "5m",
-  "15min": "15m",
-  "1m": "1m",
-  "5m": "5m",
-  "15m": "15m"
+  "1min": "1m", "5min": "5m", "15min": "15m",
+  "1m": "1m", "5m": "5m", "15m": "15m"
 };
 
 const DURATIONS = [1, 2, 3, 5];
 const HISTORY_TTL_SECONDS = 604800;
+const HISTORY_MAX_OBSERVATIONS = 12;
 
 function round(value, decimals = 4) {
   const number = Number(value);
-  if (!Number.isFinite(number)) return 0;
-  return Number(number.toFixed(decimals));
+  return Number.isFinite(number) ? Number(number.toFixed(decimals)) : 0;
 }
 
 function average(values) {
-  if (!values.length) return 0;
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
+  return values.length
+    ? values.reduce((sum, value) => sum + value, 0) / values.length
+    : 0;
 }
 
 function calculateEMA(values, period) {
   if (!values.length) return [];
 
   const multiplier = 2 / (period + 1);
-  const result = [];
+  const result = [values[0]];
   let previous = values[0];
-
-  result.push(previous);
 
   for (let i = 1; i < values.length; i++) {
     previous = (values[i] - previous) * multiplier + previous;
@@ -55,7 +50,6 @@ function calculateRSI(values, period = 14) {
 
   for (let i = 1; i <= period; i++) {
     const change = values[i] - values[i - 1];
-
     if (change > 0) gains += change;
     else losses += Math.abs(change);
   }
@@ -65,11 +59,8 @@ function calculateRSI(values, period = 14) {
 
   for (let i = period + 1; i < values.length; i++) {
     const change = values[i] - values[i - 1];
-    const gain = Math.max(change, 0);
-    const loss = Math.max(-change, 0);
-
-    avgGain = (avgGain * (period - 1) + gain) / period;
-    avgLoss = (avgLoss * (period - 1) + loss) / period;
+    avgGain = (avgGain * (period - 1) + Math.max(change, 0)) / period;
+    avgLoss = (avgLoss * (period - 1) + Math.max(-change, 0)) / period;
   }
 
   if (avgLoss === 0) return 100;
@@ -82,15 +73,9 @@ function calculateMACD(values) {
   const ema12 = calculateEMA(values, 12);
   const ema26 = calculateEMA(values, 26);
 
-  const macdLine = values.map((_, index) =>
-    ema12[index] - ema26[index]
-  );
-
+  const macdLine = values.map((_, i) => ema12[i] - ema26[i]);
   const signalLine = calculateEMA(macdLine, 9);
-
-  const histogram = macdLine.map((value, index) =>
-    value - signalLine[index]
-  );
+  const histogram = macdLine.map((value, i) => value - signalLine[i]);
 
   const last = values.length - 1;
   const previous = Math.max(0, last - 1);
@@ -134,8 +119,8 @@ function calculateLevels(candles) {
   const recent = candles.slice(-20);
 
   return {
-    support: Math.min(...recent.map(candle => candle.low)),
-    resistance: Math.max(...recent.map(candle => candle.high))
+    support: Math.min(...recent.map(c => c.low)),
+    resistance: Math.max(...recent.map(c => c.high))
   };
 }
 
@@ -175,11 +160,11 @@ async function fetchCandles(symbol, interval) {
       volume: Number(item[5]),
       closeTime: Number(item[6])
     }))
-    .filter(candle =>
-      Number.isFinite(candle.close) &&
-      Number.isFinite(candle.open) &&
-      Number.isFinite(candle.high) &&
-      Number.isFinite(candle.low)
+    .filter(c =>
+      Number.isFinite(c.close) &&
+      Number.isFinite(c.open) &&
+      Number.isFinite(c.high) &&
+      Number.isFinite(c.low)
     );
 
   if (candles.length < 35) {
@@ -190,8 +175,7 @@ async function fetchCandles(symbol, interval) {
 }
 
 function analyzeTimeframe(candles) {
-  const closes = candles.map(candle => candle.close);
-
+  const closes = candles.map(c => c.close);
   const ema9Values = calculateEMA(closes, 9);
   const ema21Values = calculateEMA(closes, 21);
 
@@ -293,16 +277,10 @@ function evaluateRecovery(
     : trend5 === "ALCISTA" && trend15 === "ALCISTA";
 
   const rsiChange = a1.rsi - previousRsi;
-  const histogramChange =
-    macd.histogram - macd.previousHistogram;
+  const histogramChange = macd.histogram - macd.previousHistogram;
 
-  const rsiDirectional = bullish
-    ? rsiChange > 0
-    : rsiChange < 0;
-
-  const rsiOpposite = bullish
-    ? rsiChange < 0
-    : rsiChange > 0;
+  const rsiDirectional = bullish ? rsiChange > 0 : rsiChange < 0;
+  const rsiOpposite = bullish ? rsiChange < 0 : rsiChange > 0;
 
   const histogramDirectional = bullish
     ? histogramChange > 0
@@ -321,9 +299,7 @@ function evaluateRecovery(
     : macd.histogram > 0;
 
   const macdGapNow = Math.abs(macd.macd - macd.signal);
-  const macdGapBefore = Math.abs(
-    macd.previousMACD - macd.previousSignal
-  );
+  const macdGapBefore = Math.abs(macd.previousMACD - macd.previousSignal);
 
   const macdGapWidening = macdGapNow > macdGapBefore;
   const macdGapNarrowing = macdGapNow < macdGapBefore;
@@ -337,26 +313,18 @@ function evaluateRecovery(
     : last.close > a1.ema9;
 
   const emaCrossOpposite = bullish
-    ? last.close < a1.ema9 &&
-      previous.close >= previousEMA9
-    : last.close > a1.ema9 &&
-      previous.close <= previousEMA9;
+    ? last.close < a1.ema9 && previous.close >= previousEMA9
+    : last.close > a1.ema9 && previous.close <= previousEMA9;
 
   const candleDirectional = bullish
-    ? last.close > last.open &&
-      last.close > previous.close
-    : last.close < last.open &&
-      last.close < previous.close;
+    ? last.close > last.open && last.close > previous.close
+    : last.close < last.open && last.close < previous.close;
 
   const candleOpposite = bullish
-    ? last.close < last.open &&
-      last.close < previous.close
-    : last.close > last.open &&
-      last.close > previous.close;
+    ? last.close < last.open && last.close < previous.close
+    : last.close > last.open && last.close > previous.close;
 
-  const macdCrossOpposite = bullish
-    ? macd.crossDown
-    : macd.crossUp;
+  const macdCrossOpposite = bullish ? macd.crossDown : macd.crossUp;
 
   const continuationChecks = [
     { name: "RSI direccional", ok: rsiDirectional },
@@ -382,39 +350,22 @@ function evaluateRecovery(
     { name: "Vela contraria", ok: candleOpposite }
   ];
 
-  const continuationScore =
-    continuationChecks.filter(item => item.ok).length;
-
-  const exhaustionScore =
-    exhaustionChecks.filter(item => item.ok).length;
-
-  const countertrendScore =
-    countertrendChecks.filter(item => item.ok).length;
+  const continuationScore = continuationChecks.filter(x => x.ok).length;
+  const exhaustionScore = exhaustionChecks.filter(x => x.ok).length;
+  const countertrendScore = countertrendChecks.filter(x => x.ok).length;
 
   const pullbackDetected =
     higherTimeframesAligned && countertrendScore >= 1;
 
   const pullbackRecoveryChecks = [
-    {
-      name: "Precio recuperó EMA9",
-      ok: priceDirectional
-    },
-    {
-      name: "Vela confirma recuperación",
-      ok: candleDirectional
-    },
-    {
-      name: "RSI mejora en dirección evaluada",
-      ok: rsiDirectional
-    },
-    {
-      name: "Histograma mejora en dirección evaluada",
-      ok: histogramDirectional
-    }
+    { name: "Precio recuperó EMA9", ok: priceDirectional },
+    { name: "Vela confirma recuperación", ok: candleDirectional },
+    { name: "RSI mejora en dirección evaluada", ok: rsiDirectional },
+    { name: "Histograma mejora en dirección evaluada", ok: histogramDirectional }
   ];
 
   const pullbackRecoveryScore =
-    pullbackRecoveryChecks.filter(item => item.ok).length;
+    pullbackRecoveryChecks.filter(x => x.ok).length;
 
   const confirmedMomentumImprovement =
     rsiDirectional || histogramDirectional;
@@ -442,28 +393,21 @@ function evaluateRecovery(
     if (recoveryConfirmed) {
       pullbackState = "RECUPERACION_CONFIRMADA";
       pullbackTitle = "RECUPERACIÓN CONFIRMADA";
-
       pullbackExplanation =
         "El precio recuperó EMA9, la vela confirma y el RSI o el histograma mejora en la dirección evaluada.";
-
     } else if (pullbackRecoveryScore >= 2) {
       pullbackState = "RECUPERACION_INICIAL";
       pullbackTitle = "PRIMERAS SEÑALES DE RECUPERACIÓN";
-
       pullbackExplanation =
         "Aparecen al menos dos señales favorables, pero todavía falta confirmación suficiente.";
-
     } else if (decelerationEvidence) {
       pullbackState = "RETROCESO_EN_DESACELERACION";
       pullbackTitle = "RETROCESO PERDIENDO FUERZA";
-
       pullbackExplanation =
         "Algunas señales indican que la presión contraria podría estar perdiendo fuerza. Todavía no hay recuperación confirmada.";
-
     } else {
       pullbackState = "RETROCESO_ACTIVO";
       pullbackTitle = "RETROCESO TODAVÍA ACTIVO";
-
       pullbackExplanation =
         "La presión contraria continúa y todavía no aparecen suficientes señales de recuperación.";
     }
@@ -475,7 +419,6 @@ function evaluateRecovery(
     score: pullbackRecoveryScore,
     total: 4,
     checks: pullbackRecoveryChecks,
-
     signals: {
       pullbackDetected,
       higherTimeframesAligned,
@@ -487,56 +430,42 @@ function evaluateRecovery(
       decelerationEvidence,
       recoveryConfirmed
     },
-
     explanation: pullbackExplanation,
     entryAuthorization: false,
-
-    note:
-      "La clasificación describe la fase del retroceso y no autoriza entradas."
+    note: "La clasificación describe la fase del retroceso y no autoriza entradas."
   };
 
   let state = "MIXTO";
   let title = "MOVIMIENTO MIXTO";
-  let explanation =
-    "Los indicadores no muestran una condición dominante.";
-
+  let explanation = "Los indicadores no muestran una condición dominante.";
   let marketReading = "SIN_CLASIFICAR";
 
   if (countertrendScore >= 4 && higherTimeframesOpposed) {
     state = "REVERSIÓN_CONFIRMADA";
     title = "REVERSIÓN RESPALDADA POR TEMPORALIDADES SUPERIORES";
     marketReading = "REVERSIÓN";
-
     explanation =
       "Las señales contrarias del minuto también están respaldadas por las temporalidades superiores.";
-
   } else if (higherTimeframesAligned && countertrendScore >= 3) {
     state = "RETROCESO";
     title = bullish
       ? "RETROCESO BAJISTA EN TENDENCIA ALCISTA"
       : "RETROCESO ALCISTA EN TENDENCIA BAJISTA";
-
     marketReading = "RETROCESO TEMPORAL";
-
     explanation =
       "El minuto muestra señales contrarias, pero 5 y 15 minutos mantienen la dirección principal.";
-
   } else if (higherTimeframesAligned && countertrendScore >= 1) {
     state = "PRESION_CONTRARIA";
     title = "PRESIÓN CONTRARIA DE CORTO PLAZO";
     marketReading = "PRESIÓN CONTRARIA";
-
     explanation =
       "Aparecen señales contrarias en el minuto mientras las temporalidades superiores mantienen la dirección principal.";
-
   } else if (countertrendScore >= 4 && !higherTimeframesAligned) {
     state = "PRESION_CONTRARIA";
     title = "PRESIÓN CONTRARIA SIN CONFIRMACIÓN MULTITEMPORAL";
     marketReading = "PRESIÓN CONTRARIA";
-
     explanation =
       "El minuto muestra señales contrarias, pero las temporalidades superiores no confirman conjuntamente una reversión.";
-
   } else if (
     continuationScore >= 3 &&
     countertrendScore <= 1 &&
@@ -545,10 +474,7 @@ function evaluateRecovery(
     state = "CONTINUACION";
     title = bullish ? "CONTINUACIÓN ALCISTA" : "CONTINUACIÓN BAJISTA";
     marketReading = "CONTINUACIÓN";
-
-    explanation =
-      "Los indicadores muestran continuidad del impulso.";
-
+    explanation = "Los indicadores muestran continuidad del impulso.";
   } else if (
     continuationScore >= 2 &&
     histogramDirectional &&
@@ -558,25 +484,19 @@ function evaluateRecovery(
     state = "RECUPERACION";
     title = "RECUPERACIÓN EN DESARROLLO";
     marketReading = "RECUPERACIÓN";
-
     explanation =
       "El impulso comienza a mejorar, pero el MACD todavía no está alineado.";
-
   } else if (exhaustionScore >= 3) {
     state = "AGOTAMIENTO";
     title = "POSIBLE AGOTAMIENTO";
     marketReading = "AGOTAMIENTO";
-
     explanation =
       "El impulso está perdiendo fuerza. Esto no confirma por sí solo una reversión.";
-
   } else if (exhaustionScore >= 2) {
     state = "AGOTAMIENTO_INICIAL";
     title = "INDICIOS DE AGOTAMIENTO";
     marketReading = "AGOTAMIENTO INICIAL";
-
-    explanation =
-      "Algunos indicadores comienzan a perder fuerza.";
+    explanation = "Algunos indicadores comienzan a perder fuerza.";
   }
 
   const rsiStatus = a1.rsi >= 70
@@ -588,72 +508,57 @@ function evaluateRecovery(
   let warning =
     "Evaluación informativa. No autoriza entradas ni sustituye los ocho criterios técnicos.";
 
-  if (rsiStatus === "SOBREVENTA") {
-    warning += " RSI en sobreventa.";
-  } else if (rsiStatus === "SOBRECOMPRA") {
-    warning += " RSI en sobrecompra.";
-  }
+  if (rsiStatus === "SOBREVENTA") warning += " RSI en sobreventa.";
+  else if (rsiStatus === "SOBRECOMPRA") warning += " RSI en sobrecompra.";
 
   return {
     direction,
     state,
     title,
     marketReading,
-
     higherTimeframes: {
       "5m": trend5,
       "15m": trend15,
       aligned: higherTimeframesAligned,
       opposed: higherTimeframesOpposed
     },
-
     score: continuationScore,
     total: 5,
-
     continuation: {
       score: continuationScore,
       total: 5,
       checks: continuationChecks
     },
-
     exhaustion: {
       score: exhaustionScore,
       total: 5,
       checks: exhaustionChecks
     },
-
     countertrend: {
       score: countertrendScore,
       total: 5,
       checks: countertrendChecks
     },
-
     pullbackRecovery,
-
     checks: continuationChecks,
-
     rsi: round(a1.rsi, 4),
     previousRsi: round(previousRsi, 4),
     rsiChange: round(rsiChange, 4),
     rsiStatus,
     rsiExtreme: a1.rsi >= 70 || a1.rsi <= 30,
-
     macdMomentum: macd.momentum,
     macdAligned,
     macdOppositeSide,
     histogramChange: round(histogramChange, 8),
     histogramDirectional,
     histogramOpposite,
-
     macdGapWidening,
     macdGapNarrowing,
     macdCrossOpposite,
     emaCrossOpposite,
-
     priceDirectional,
     priceOpposite,
     reversalCandle: candleOpposite,
-
     explanation,
     warning
   };
@@ -678,9 +583,7 @@ function getRedisConfiguration() {
 async function redisCommand(command) {
   const config = getRedisConfiguration();
 
-  if (!config) {
-    throw new Error("Upstash Redis no está configurado.");
-  }
+  if (!config) throw new Error("Upstash Redis no está configurado.");
 
   const response = await fetch(config.url, {
     method: "POST",
@@ -697,9 +600,7 @@ async function redisCommand(command) {
 
   const data = await response.json();
 
-  if (data.error) {
-    throw new Error(data.error);
-  }
+  if (data.error) throw new Error(data.error);
 
   return data.result;
 }
@@ -710,17 +611,16 @@ function getHistoryPhaseDescription(state) {
     RETROCESO_ACTIVO: "La presión contraria continúa.",
     RETROCESO_EN_DESACELERACION:
       "La presión contraria muestra señales de desaceleración.",
-    RECUPERACION_INICIAL:
-      "Hay señales iniciales de recuperación.",
+    RECUPERACION_INICIAL: "Hay señales iniciales de recuperación.",
     RECUPERACION_CONFIRMADA:
-      "Las señales actuales cumplen los requisitos de recuperación.",
-    RETROCESO_REACTIVADO:
-      "La presión contraria volvió a aumentar."
+      "Las señales actuales cumplen los requisitos de recuperación."
   };
 
   return descriptions[state] || "Estado en observación.";
 }
 
+// La fase almacenada siempre será la fase real del análisis.
+// RETROCESO_REACTIVADO se conserva como transición, nunca como fase.
 function classifyHistoricalMovement(previous, current, counterScore) {
   if (!previous) {
     return {
@@ -734,23 +634,19 @@ function classifyHistoricalMovement(previous, current, counterScore) {
   const previousCounterScore = Number(previous.countertrendScore || 0);
 
   const recoveryStates = [
+    "RETROCESO_EN_DESACELERACION",
     "RECUPERACION_INICIAL",
-    "RECUPERACION_CONFIRMADA",
-    "RETROCESO_EN_DESACELERACION"
+    "RECUPERACION_CONFIRMADA"
   ];
 
-  const previousWasRecovering =
-    recoveryStates.includes(previousState);
+  const previousWasRecovering = recoveryStates.includes(previousState);
 
   const pressureIncreased =
     counterScore >= previousCounterScore + 1;
 
   const recoveryLost =
     previousWasRecovering &&
-    (
-      current === "RETROCESO_ACTIVO" ||
-      current === "SIN_RETROCESO"
-    );
+    current === "RETROCESO_ACTIVO";
 
   if (
     previousWasRecovering &&
@@ -758,10 +654,10 @@ function classifyHistoricalMovement(previous, current, counterScore) {
     (pressureIncreased || recoveryLost)
   ) {
     return {
-      state: "RETROCESO_REACTIVADO",
+      state: current,
       transition: "PRESION_CONTRARIA_REACTIVADA",
       explanation:
-        "La lectura actual muestra un regreso de la presión contraria después de señales previas de recuperación."
+        "La presión contraria volvió a aumentar después de señales previas de recuperación."
     };
   }
 
@@ -769,33 +665,57 @@ function classifyHistoricalMovement(previous, current, counterScore) {
     return {
       state: current,
       transition: "SIN_CAMBIO_DE_FASE",
-      explanation: "La fase actual se mantiene respecto a la observación anterior."
+      explanation:
+        "La fase actual se mantiene respecto a la observación anterior."
     };
   }
 
+  // Una salida de un retroceso hacia SIN_RETROCESO se considera
+  // una mejora de fase, no un retroceso de la evolución.
   const order = {
-    SIN_RETROCESO: 0,
-    RETROCESO_ACTIVO: 1,
-    RETROCESO_EN_DESACELERACION: 2,
-    RECUPERACION_INICIAL: 3,
-    RECUPERACION_CONFIRMADA: 4
+    RETROCESO_ACTIVO: 0,
+    RETROCESO_EN_DESACELERACION: 1,
+    RECUPERACION_INICIAL: 2,
+    RECUPERACION_CONFIRMADA: 3,
+    SIN_RETROCESO: 4
   };
 
   const previousOrder = order[previousState] ?? -1;
   const currentOrder = order[current] ?? -1;
 
+  if (previousOrder === -1 || currentOrder === -1) {
+    return {
+      state: current,
+      transition: "CAMBIO_DE_FASE",
+      explanation:
+        "La fase cambió. Se requiere otra observación para evaluar su estabilidad."
+    };
+  }
+
+  const advancing = currentOrder > previousOrder;
+
   return {
     state: current,
-    transition:
-      currentOrder > previousOrder
-        ? "AVANCE_DE_RECUPERACION"
-        : "RETROCESO_EN_LA_EVOLUCION",
-
-    explanation:
-      currentOrder > previousOrder
-        ? "La fase actual muestra avance respecto a la observación anterior."
-        : "La fase actual retrocedió o cambió respecto a la observación anterior."
+    transition: advancing
+      ? "AVANCE_DE_RECUPERACION"
+      : "RETROCESO_EN_LA_EVOLUCION",
+    explanation: advancing
+      ? "La fase actual muestra avance respecto a la observación anterior."
+      : "La fase actual retrocedió respecto a la observación anterior."
   };
+}
+
+function buildHistorySummary(observations) {
+  const recent = observations.slice(-HISTORY_MAX_OBSERVATIONS);
+
+  return recent.map(item => ({
+    state: item.state,
+    transition: item.transition,
+    countertrendScore: item.countertrendScore,
+    recoveryScore: item.recoveryScore,
+    candleTime: item.candleTime,
+    recordedAt: item.recordedAt
+  }));
 }
 
 async function updateRecoveryHistory(symbol, direction, recovery, candle) {
@@ -807,15 +727,17 @@ async function updateRecoveryHistory(symbol, direction, recovery, candle) {
       status: "NO_CONFIGURADO",
       persistent: false,
       state: recovery.pullbackRecovery.state,
+      currentSnapshot: recovery.pullbackRecovery.state,
       previousState: null,
       transition: "HISTORIAL_NO_DISPONIBLE",
       observations: 0,
+      recentObservations: [],
       explanation:
-        "Configura UPSTASH_REDIS_REST_URL y UPSTASH_REDIS_REST_TOKEN para activar el seguimiento entre consultas."
+        "Configura las variables de Upstash para activar el seguimiento entre consultas."
     };
   }
 
-  const key = `dalejai:nexus:recovery:v1:${symbol}:${direction}`;
+  const key = `dalejai:nexus:recovery:v2:${symbol}:${direction}`;
 
   try {
     const stored = await redisCommand(["GET", key]);
@@ -832,24 +754,33 @@ async function updateRecoveryHistory(symbol, direction, recovery, candle) {
 
     const candleTime = Number(candle.time);
 
-    // No contar dos veces la misma vela cerrada.
+    // Evitar duplicar una observación de la misma vela cerrada.
     if (
       previous &&
       Number(previous.lastCandleTime) === candleTime
     ) {
+      const recent = Array.isArray(previous.recentObservations)
+        ? previous.recentObservations
+        : [];
+
       return {
         enabled: true,
         status: "ACTIVO",
         persistent: true,
         state: previous.state,
+        currentSnapshot: recovery.pullbackRecovery.state,
         previousState: previous.previousState || null,
         transition: "MISMA_VELA_SIN_NUEVA_OBSERVACION",
+        transitionExplanation:
+          "Esta consulta corresponde a la misma vela cerrada. No se incrementó el contador.",
         observations: previous.observations || 1,
+        countertrendScore: previous.countertrendScore,
+        recoveryScore: previous.recoveryScore,
         lastCandleTime: previous.lastCandleTime,
         lastUpdated: previous.lastUpdated,
-        explanation:
-          "Esta consulta corresponde a la misma vela cerrada. No se incrementó el contador de observaciones.",
-        currentSnapshot: recovery.pullbackRecovery.state
+        recentObservations: buildHistorySummary(recent),
+        description: getHistoryPhaseDescription(previous.state),
+        ttlSeconds: HISTORY_TTL_SECONDS
       };
     }
 
@@ -861,20 +792,49 @@ async function updateRecoveryHistory(symbol, direction, recovery, candle) {
       recovery.countertrend.score
     );
 
-    const observation = {
-      symbol,
-      direction,
-      state: movement.state,
-      currentSnapshot: currentState,
-      previousState: previous ? previous.state : null,
+    const oldObservations =
+      previous && Array.isArray(previous.recentObservations)
+        ? previous.recentObservations
+        : [];
+
+    const now = new Date().toISOString();
+
+    const newObservation = {
+      state: currentState,
       transition: movement.transition,
       countertrendScore: recovery.countertrend.score,
       recoveryScore: recovery.pullbackRecovery.score,
+      candleTime,
+      recordedAt: now
+    };
+
+    const recentObservations = [
+      ...oldObservations,
+      newObservation
+    ].slice(-HISTORY_MAX_OBSERVATIONS);
+
+    const observation = {
+      symbol,
+      direction,
+
+      // Estado actual auténtico, sin reemplazarlo por una transición.
+      state: currentState,
+      currentSnapshot: currentState,
+      previousState: previous ? previous.state : null,
+
+      transition: movement.transition,
+      transitionExplanation: movement.explanation,
+
+      countertrendScore: recovery.countertrend.score,
+      recoveryScore: recovery.pullbackRecovery.score,
+
       lastCandleTime: candleTime,
       observations: previous
         ? Number(previous.observations || 0) + 1
         : 1,
-      lastUpdated: new Date().toISOString()
+
+      recentObservations,
+      lastUpdated: now
     };
 
     await redisCommand([
@@ -893,12 +853,13 @@ async function updateRecoveryHistory(symbol, direction, recovery, candle) {
       currentSnapshot: observation.currentSnapshot,
       previousState: observation.previousState,
       transition: observation.transition,
-      transitionExplanation: movement.explanation,
+      transitionExplanation: observation.transitionExplanation,
       observations: observation.observations,
       countertrendScore: observation.countertrendScore,
       recoveryScore: observation.recoveryScore,
       lastCandleTime: observation.lastCandleTime,
       lastUpdated: observation.lastUpdated,
+      recentObservations: buildHistorySummary(recentObservations),
       description: getHistoryPhaseDescription(observation.state),
       ttlSeconds: HISTORY_TTL_SECONDS
     };
@@ -911,12 +872,14 @@ async function updateRecoveryHistory(symbol, direction, recovery, candle) {
       status: "ERROR",
       persistent: false,
       state: recovery.pullbackRecovery.state,
+      currentSnapshot: recovery.pullbackRecovery.state,
       previousState: null,
       transition: "ERROR_DE_HISTORIAL",
       observations: 0,
+      recentObservations: [],
       error: error.message,
       explanation:
-        "El análisis de mercado se completó, pero no se pudo actualizar el historial persistente."
+        "El análisis se completó, pero no se pudo actualizar el historial persistente."
     };
   }
 }
@@ -929,11 +892,7 @@ function runConsistencyChecks(result, timeframes) {
   const checks = [];
 
   function addCheck(name, ok, detail) {
-    checks.push({
-      name,
-      ok: Boolean(ok),
-      detail
-    });
+    checks.push({ name, ok: Boolean(ok), detail });
   }
 
   function expectedTrend(timeframe) {
@@ -967,23 +926,14 @@ function runConsistencyChecks(result, timeframes) {
   const trend5 = expectedTrend(timeframes["5m"]);
   const trend15 = expectedTrend(timeframes["15m"]);
 
-  addCheck(
-    "Tendencia 1m coherente",
-    timeframes["1m"].trend === trend1,
-    trend1
-  );
+  addCheck("Tendencia 1m coherente",
+    timeframes["1m"].trend === trend1, trend1);
 
-  addCheck(
-    "Tendencia 5m coherente",
-    timeframes["5m"].trend === trend5,
-    trend5
-  );
+  addCheck("Tendencia 5m coherente",
+    timeframes["5m"].trend === trend5, trend5);
 
-  addCheck(
-    "Tendencia 15m coherente",
-    timeframes["15m"].trend === trend15,
-    trend15
-  );
+  addCheck("Tendencia 15m coherente",
+    timeframes["15m"].trend === trend15, trend15);
 
   const aligned = bullish
     ? trend5 === "ALCISTA" && trend15 === "ALCISTA"
@@ -993,44 +943,30 @@ function runConsistencyChecks(result, timeframes) {
     ? trend5 === "BAJISTA" && trend15 === "BAJISTA"
     : trend5 === "ALCISTA" && trend15 === "ALCISTA";
 
-  addCheck(
-    "Temporalidades alineadas",
-    recovery.higherTimeframes.aligned === aligned,
-    String(aligned)
-  );
+  addCheck("Temporalidades alineadas",
+    recovery.higherTimeframes.aligned === aligned, String(aligned));
 
-  addCheck(
-    "Temporalidades opuestas",
-    recovery.higherTimeframes.opposed === opposed,
-    String(opposed)
-  );
+  addCheck("Temporalidades opuestas",
+    recovery.higherTimeframes.opposed === opposed, String(opposed));
 
-  addCheck(
-    "Puntuación de continuación",
+  addCheck("Puntuación de continuación",
     scoreMatches(recovery.continuation),
-    "Puntuación comparada con sus comprobaciones."
-  );
+    "Puntuación comparada con sus comprobaciones.");
 
-  addCheck(
-    "Puntuación de agotamiento",
+  addCheck("Puntuación de agotamiento",
     scoreMatches(recovery.exhaustion),
-    "Puntuación comparada con sus comprobaciones."
-  );
+    "Puntuación comparada con sus comprobaciones.");
 
-  addCheck(
-    "Puntuación de presión contraria",
+  addCheck("Puntuación de presión contraria",
     scoreMatches(recovery.countertrend),
-    "Puntuación comparada con sus comprobaciones."
-  );
+    "Puntuación comparada con sus comprobaciones.");
 
   const pullback = recovery.pullbackRecovery;
   const signals = pullback.signals;
   const counterScore = recovery.countertrend.score;
 
   const expectedDetected = aligned && counterScore >= 1;
-
-  const expectedScore =
-    pullback.checks.filter(item => item.ok).length;
+  const expectedScore = pullback.checks.filter(x => x.ok).length;
 
   const momentumImprovement =
     signals.rsiDirectional || signals.histogramDirectional;
@@ -1051,48 +987,33 @@ function runConsistencyChecks(result, timeframes) {
   let expectedPhase = "SIN_RETROCESO";
 
   if (expectedDetected) {
-    if (expectedConfirmed) {
-      expectedPhase = "RECUPERACION_CONFIRMADA";
-    } else if (expectedScore >= 2) {
-      expectedPhase = "RECUPERACION_INICIAL";
-    } else if (deceleration) {
-      expectedPhase = "RETROCESO_EN_DESACELERACION";
-    } else {
-      expectedPhase = "RETROCESO_ACTIVO";
-    }
+    if (expectedConfirmed) expectedPhase = "RECUPERACION_CONFIRMADA";
+    else if (expectedScore >= 2) expectedPhase = "RECUPERACION_INICIAL";
+    else if (deceleration) expectedPhase = "RETROCESO_EN_DESACELERACION";
+    else expectedPhase = "RETROCESO_ACTIVO";
   }
 
-  addCheck(
-    "Detección de retroceso",
+  addCheck("Detección de retroceso",
     signals.pullbackDetected === expectedDetected,
-    String(expectedDetected)
-  );
+    String(expectedDetected));
 
-  addCheck(
-    "Puntuación de recuperación",
+  addCheck("Puntuación de recuperación",
     pullback.score === expectedScore &&
-      pullback.total === 4 &&
-      pullback.checks.length === 4,
-    `${expectedScore}/4`
-  );
+    pullback.total === 4 &&
+    pullback.checks.length === 4,
+    `${expectedScore}/4`);
 
-  addCheck(
-    "Clasificación de fase del retroceso",
+  addCheck("Clasificación de fase del retroceso",
     pullback.state === expectedPhase,
-    `Esperada: ${expectedPhase}; recibida: ${pullback.state}`
-  );
+    `Esperada: ${expectedPhase}; recibida: ${pullback.state}`);
 
-  addCheck(
-    "Recuperación confirmada",
+  addCheck("Recuperación confirmada",
     signals.recoveryConfirmed === expectedConfirmed,
-    String(expectedConfirmed)
-  );
+    String(expectedConfirmed));
 
-  addCheck(
-    "Retroceso no autoriza entradas",
+  addCheck("Retroceso no autoriza entradas",
     pullback.entryAuthorization === false,
-    "La clasificación no modifica la autorización."
-  );
+    "La clasificación no modifica la autorización.");
 
   const expectedMarketReading = {
     REVERSIÓN_CONFIRMADA: "REVERSIÓN",
@@ -1105,60 +1026,45 @@ function runConsistencyChecks(result, timeframes) {
     MIXTO: "SIN_CLASIFICAR"
   };
 
-  addCheck(
-    "Lectura de mercado",
+  addCheck("Lectura de mercado",
     recovery.marketReading === expectedMarketReading[recovery.state],
-    recovery.marketReading
-  );
+    recovery.marketReading);
 
-  addCheck(
-    "Lectura de mercado compartida",
+  addCheck("Lectura de mercado compartida",
     result.setupStatus.marketReading === recovery.marketReading,
-    result.setupStatus.marketReading
-  );
+    result.setupStatus.marketReading);
 
-  addCheck(
-    "Dirección de recovery",
-    recovery.direction === direction,
-    direction
-  );
+  addCheck("Dirección de recovery",
+    recovery.direction === direction, direction);
 
   const calculatedConfidence = Math.round(
     (result.entryChecklist.confirmed / 8) * 100
   );
 
-  addCheck(
-    "Porcentaje de criterios",
+  addCheck("Porcentaje de criterios",
     result.confidence.score === calculatedConfidence,
-    `${calculatedConfidence}%`
-  );
+    `${calculatedConfidence}%`);
 
   const entryConfirmed = result.entryChecklist.confirmed === 8;
 
-  addCheck(
-    "Señal y entrada respetan ocho criterios",
+  addCheck("Señal y entrada respetan ocho criterios",
     result.signal === (entryConfirmed ? direction : "ESPERAR") &&
     result.entry === (entryConfirmed ? "ENTRAR AHORA" : "NO ENTRAR"),
-    `${result.entryChecklist.confirmed}/8`
-  );
+    `${result.entryChecklist.confirmed}/8`);
 
-  addCheck(
-    "Contador de criterios",
-    result.entryChecklist.checks.filter(item => item.ok).length ===
+  addCheck("Contador de criterios",
+    result.entryChecklist.checks.filter(x => x.ok).length ===
       result.entryChecklist.confirmed,
-    `${result.entryChecklist.confirmed}`
-  );
+    String(result.entryChecklist.confirmed));
 
   const expectedFreshness =
     timeframes["1m"].ageSeconds <= 120 &&
     timeframes["5m"].ageSeconds <= 600 &&
     timeframes["15m"].ageSeconds <= 1800;
 
-  addCheck(
-    "Frescura de datos",
+  addCheck("Frescura de datos",
     result.allDataFresh === expectedFreshness,
-    String(expectedFreshness)
-  );
+    String(expectedFreshness));
 
   const candleIntegrity = ["1m", "5m", "15m"].map(interval => {
     const candles = timeframes[interval].candles;
@@ -1193,17 +1099,41 @@ function runConsistencyChecks(result, timeframes) {
       }
     }
 
-    return {
-      interval,
-      valid,
-      candles: candles.length
-    };
+    return { interval, valid, candles: candles.length };
   });
 
-  addCheck(
-    "Integridad de velas",
+  addCheck("Integridad de velas",
     candleIntegrity.every(item => item.valid),
-    candleIntegrity
+    candleIntegrity);
+
+  // Validaciones adicionales del historial.
+  const history = result.recoveryHistory;
+
+  addCheck(
+    "Fase histórica coincide con la fase actual",
+    !history.persistent ||
+      history.state === history.currentSnapshot,
+    history.persistent
+      ? `${history.state} / ${history.currentSnapshot}`
+      : "Historial no persistente"
+  );
+
+  const recent = history.recentObservations || [];
+
+  addCheck(
+    "Historial limitado a 12 observaciones",
+    recent.length <= HISTORY_MAX_OBSERVATIONS,
+    `${recent.length}/${HISTORY_MAX_OBSERVATIONS}`
+  );
+
+  const uniqueCandleTimes = new Set(
+    recent.map(item => item.candleTime)
+  );
+
+  addCheck(
+    "Historial sin velas duplicadas",
+    uniqueCandleTimes.size === recent.length,
+    `${uniqueCandleTimes.size} observaciones únicas`
   );
 
   const passed = checks.filter(item => item.ok).length;
@@ -1234,10 +1164,7 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
 
   if (a15.trend === "BAJISTA" && a5.trend === "BAJISTA") {
     direction = "PUT";
-  } else if (
-    a15.trend === "ALCISTA" &&
-    a5.trend === "ALCISTA"
-  ) {
+  } else if (a15.trend === "ALCISTA" && a5.trend === "ALCISTA") {
     direction = "CALL";
   } else if (a1.bearishScore > a1.bullishScore) {
     direction = "PUT";
@@ -1253,13 +1180,8 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     ? a5.trend === "ALCISTA"
     : a5.trend === "BAJISTA";
 
-  const directionalScore = bullish
-    ? a1.bullishScore
-    : a1.bearishScore;
-
-  const oppositeScore = bullish
-    ? a1.bearishScore
-    : a1.bullishScore;
+  const directionalScore = bullish ? a1.bullishScore : a1.bearishScore;
+  const oppositeScore = bullish ? a1.bearishScore : a1.bullishScore;
 
   const directionalStrength =
     directionalScore >= 4 && directionalScore > oppositeScore;
@@ -1284,9 +1206,7 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
   };
 
   const allDataFresh =
-    freshness["1m"] &&
-    freshness["5m"] &&
-    freshness["15m"];
+    freshness["1m"] && freshness["5m"] && freshness["15m"];
 
   const candleRecent = a1.ageSeconds <= 75;
 
@@ -1338,12 +1258,8 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
   const confidenceScore = Math.round((confirmed / 8) * 100);
 
   let confidenceLabel = "BAJA";
-
-  if (confidenceScore >= 75) {
-    confidenceLabel = "FUERTE";
-  } else if (confidenceScore >= 50) {
-    confidenceLabel = "MODERADA";
-  }
+  if (confidenceScore >= 75) confidenceLabel = "FUERTE";
+  else if (confidenceScore >= 50) confidenceLabel = "MODERADA";
 
   const entryConfirmed = confirmed === 8;
 
@@ -1352,10 +1268,7 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     a1,
     a1.previousRsi,
     a1.previousEMA9,
-    {
-      trend5: a5.trend,
-      trend15: a15.trend
-    }
+    { trend5: a5.trend, trend15: a15.trend }
   );
 
   const rsiStatus = a1.rsi >= 70
@@ -1448,18 +1361,9 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     },
 
     dataFreshness: {
-      "1m": {
-        ageSeconds: a1.ageSeconds,
-        fresh: freshness["1m"]
-      },
-      "5m": {
-        ageSeconds: a5.ageSeconds,
-        fresh: freshness["5m"]
-      },
-      "15m": {
-        ageSeconds: a15.ageSeconds,
-        fresh: freshness["15m"]
-      }
+      "1m": { ageSeconds: a1.ageSeconds, fresh: freshness["1m"] },
+      "5m": { ageSeconds: a5.ageSeconds, fresh: freshness["5m"] },
+      "15m": { ageSeconds: a15.ageSeconds, fresh: freshness["15m"] }
     },
 
     allDataFresh,
@@ -1581,7 +1485,6 @@ export default async function handler(req, res) {
       timeframes
     );
 
-    // Guardar el historial después de construir el análisis real.
     result.recoveryHistory = await updateRecoveryHistory(
       symbol,
       result.confidence.directionEvaluated,
