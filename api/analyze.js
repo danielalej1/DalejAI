@@ -268,11 +268,24 @@ function analyzeTimeframe(candles) {
   };
 }
 
-function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
+function evaluateRecovery(
+  direction,
+  a1,
+  previousRsi,
+  previousEMA9,
+  higherTimeframes = {}
+) {
   const bullish = direction === "CALL";
   const last = a1.last;
   const previous = a1.previous;
   const macd = a1.macd;
+
+  const trend5 = higherTimeframes.trend5 || "MIXTA";
+  const trend15 = higherTimeframes.trend15 || "MIXTA";
+
+  const higherTimeframesAligned = bullish
+    ? trend5 === "ALCISTA" && trend15 === "ALCISTA"
+    : trend5 === "BAJISTA" && trend15 === "BAJISTA";
 
   const rsiChange = a1.rsi - previousRsi;
   const histogramChange =
@@ -431,32 +444,42 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
 
   let state = "MIXTO";
   let title = "MOVIMIENTO MIXTO";
-
   let explanation =
     "Los indicadores no muestran una condición dominante.";
+
+  let marketReading = "SIN_CLASIFICAR";
 
   if (countertrendScore >= 4) {
     state = "REVERSIÓN_CONFIRMADA";
     title = "MOVIMIENTO CONTRARIO CONFIRMADO";
+    marketReading = "REVERSIÓN";
 
     explanation =
       "Cuatro o más señales muestran presión contraria al escenario evaluado. Existe mayor confirmación técnica de un movimiento contrario, pero no garantiza un cambio de tendencia.";
+
   } else if (countertrendScore === 3) {
     state = "PRESION_CONTRARIA";
     title = "PRESIÓN CONTRARIA";
+    marketReading = "PRESIÓN CONTRARIA";
 
     explanation =
       "Se detectan tres señales contrarias al escenario. Existe presión de corto plazo, pero todavía no hay confirmación suficiente de reversión.";
+
   } else if (
     continuationScore >= 3 &&
     countertrendScore <= 1 &&
     macdAligned
   ) {
     state = "CONTINUACION";
-    title = "CONTINUACIÓN DEL IMPULSO";
+    title = bullish
+      ? "CONTINUACIÓN ALCISTA"
+      : "CONTINUACIÓN BAJISTA";
+
+    marketReading = "CONTINUACIÓN";
 
     explanation =
-      "Los indicadores muestran continuidad y el histograma MACD está alineado con la dirección evaluada.";
+      "Los indicadores muestran continuidad del impulso y el histograma MACD está alineado con la dirección evaluada. Esto no sustituye los ocho criterios de entrada.";
+
   } else if (
     continuationScore >= 2 &&
     histogramDirectional &&
@@ -468,17 +491,38 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
       ? "RECUPERACIÓN ALCISTA EN DESARROLLO"
       : "RECUPERACIÓN BAJISTA EN DESARROLLO";
 
+    marketReading = "RECUPERACIÓN";
+
     explanation =
       "El impulso comienza a mejorar en la dirección evaluada, pero el MACD todavía no está alineado. Esperar confirmación.";
+
   } else if (exhaustionScore >= 3) {
     state = "AGOTAMIENTO";
     title = "POSIBLE AGOTAMIENTO";
+    marketReading = "AGOTAMIENTO";
 
     explanation =
       "El impulso está perdiendo fuerza. Esto no confirma por sí solo una reversión.";
+
+  } else if (
+    higherTimeframesAligned &&
+    countertrendScore >= 1 &&
+    countertrendScore <= 2
+  ) {
+    state = "RETROCESO";
+    title = bullish
+      ? "RETROCESO TEMPORAL EN TENDENCIA ALCISTA"
+      : "RETROCESO TEMPORAL EN TENDENCIA BAJISTA";
+
+    marketReading = "RETROCESO TEMPORAL";
+
+    explanation =
+      "El movimiento de corto plazo presenta señales contrarias, pero las tendencias de 5 y 15 minutos siguen alineadas con la dirección principal. Puede tratarse de un retroceso temporal; esperar una nueva confirmación.";
+
   } else if (exhaustionScore >= 2) {
     state = "AGOTAMIENTO_INICIAL";
     title = "INDICIOS DE AGOTAMIENTO";
+    marketReading = "AGOTAMIENTO INICIAL";
 
     explanation =
       "Algunos indicadores comienzan a perder fuerza. Todavía no hay confirmación de reversión.";
@@ -499,6 +543,13 @@ function evaluateRecovery(direction, a1, previousRsi, previousEMA9) {
     direction,
     state,
     title,
+    marketReading,
+
+    higherTimeframes: {
+      "5m": trend5,
+      "15m": trend15,
+      aligned: higherTimeframesAligned
+    },
 
     score: continuationScore,
     total: 5,
@@ -675,7 +726,11 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     direction,
     a1,
     a1.previousRsi,
-    a1.previousEMA9
+    a1.previousEMA9,
+    {
+      trend5: a5.trend,
+      trend15: a15.trend
+    }
   );
 
   const rsiStatus = a1.rsi >= 70
@@ -735,7 +790,8 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
       direction,
       explanation: reason,
       pending,
-      recovery
+      recovery,
+      marketReading: recovery.marketReading
     },
 
     confidence: {
