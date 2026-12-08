@@ -391,7 +391,6 @@ function evaluateRecovery(
   const countertrendScore =
     countertrendChecks.filter(item => item.ok).length;
 
-  // Detección de retroceso.
   const pullbackDetected =
     higherTimeframesAligned && countertrendScore >= 1;
 
@@ -496,7 +495,6 @@ function evaluateRecovery(
       "La clasificación describe la fase del retroceso y no autoriza entradas."
   };
 
-  // Clasificación general.
   let state = "MIXTO";
   let title = "MOVIMIENTO MIXTO";
   let explanation =
@@ -834,7 +832,6 @@ async function updateRecoveryHistory(symbol, direction, recovery, candle) {
 
     const candleTime = Number(candle.time);
 
-    // No contar dos veces la misma vela cerrada.
     if (
       previous &&
       Number(previous.lastCandleTime) === candleTime
@@ -892,7 +889,10 @@ async function updateRecoveryHistory(symbol, direction, recovery, candle) {
       status: "ACTIVO",
       persistent: true,
       state: observation.state,
-      currentSnapshot,
+
+      // CORRECCIÓN: se obtiene de la observación guardada.
+      currentSnapshot: observation.currentSnapshot,
+
       previousState: observation.previousState,
       transition: observation.transition,
       transitionExplanation: movement.explanation,
@@ -1296,7 +1296,6 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     ? a1.macd.histogram > 0
     : a1.macd.histogram < 0;
 
-  // LOS OCHO CRITERIOS ORIGINALES SE CONSERVAN.
   const checks = [
     {
       name: "Tendencia de 15 minutos " + (bullish ? "alcista" : "bajista"),
@@ -1583,7 +1582,6 @@ export default async function handler(req, res) {
       timeframes
     );
 
-    // Guardar el historial después de construir el análisis real.
     result.recoveryHistory = await updateRecoveryHistory(
       symbol,
       result.confidence.directionEvaluated,
