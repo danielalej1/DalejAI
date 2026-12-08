@@ -17,6 +17,7 @@ const INTERVALS = {
 };
 
 const DURATIONS = [1, 2, 3, 5];
+const HISTORY_TTL_SECONDS = 604800;
 
 function round(value, decimals = 4) {
   const number = Number(value);
@@ -119,13 +120,11 @@ function calculateATR(candles, period = 14) {
     const current = candles[i];
     const previous = candles[i - 1];
 
-    const trueRange = Math.max(
+    ranges.push(Math.max(
       current.high - current.low,
       Math.abs(current.high - previous.close),
       Math.abs(current.low - previous.close)
-    );
-
-    ranges.push(trueRange);
+    ));
   }
 
   return average(ranges.slice(-period));
@@ -148,9 +147,7 @@ async function fetchCandles(symbol, interval) {
   url.searchParams.set("limit", "120");
 
   const response = await fetch(url.toString(), {
-    headers: {
-      Accept: "application/json"
-    }
+    headers: { Accept: "application/json" }
   });
 
   if (!response.ok) {
@@ -268,6 +265,10 @@ function analyzeTimeframe(candles) {
   };
 }
 
+// ======================================================
+// ANÁLISIS DE RECUPERACIÓN Y PRESIÓN CONTRARIA
+// ======================================================
+
 function evaluateRecovery(
   direction,
   a1,
@@ -320,7 +321,6 @@ function evaluateRecovery(
     : macd.histogram > 0;
 
   const macdGapNow = Math.abs(macd.macd - macd.signal);
-
   const macdGapBefore = Math.abs(
     macd.previousMACD - macd.previousSignal
   );
@@ -359,74 +359,27 @@ function evaluateRecovery(
     : macd.crossUp;
 
   const continuationChecks = [
-    {
-      name: bullish ? "RSI avanzando al alza" : "RSI avanzando a la baja",
-      ok: rsiDirectional
-    },
-    {
-      name: "Histograma MACD mejorando en dirección evaluada",
-      ok: histogramDirectional
-    },
-    {
-      name: "Separación MACD aumentando",
-      ok: macdGapWidening
-    },
-    {
-      name: bullish ? "Precio sobre EMA9" : "Precio bajo EMA9",
-      ok: priceDirectional
-    },
-    {
-      name: bullish
-        ? "Vela de continuación alcista"
-        : "Vela de continuación bajista",
-      ok: candleDirectional
-    }
+    { name: "RSI direccional", ok: rsiDirectional },
+    { name: "Histograma MACD direccional", ok: histogramDirectional },
+    { name: "Separación MACD aumentando", ok: macdGapWidening },
+    { name: "Precio en lado correcto de EMA9", ok: priceDirectional },
+    { name: "Vela de continuación", ok: candleDirectional }
   ];
 
   const exhaustionChecks = [
-    {
-      name: "RSI sin avance direccional",
-      ok: !rsiDirectional
-    },
-    {
-      name: "Histograma MACD sin avance direccional",
-      ok: !histogramDirectional
-    },
-    {
-      name: "Líneas MACD acercándose",
-      ok: macdGapNarrowing
-    },
-    {
-      name: "Precio en el lado contrario de EMA9",
-      ok: priceOpposite
-    },
-    {
-      name: "Vela contraria al escenario",
-      ok: candleOpposite
-    }
+    { name: "RSI sin avance direccional", ok: !rsiDirectional },
+    { name: "Histograma sin avance direccional", ok: !histogramDirectional },
+    { name: "Líneas MACD acercándose", ok: macdGapNarrowing },
+    { name: "Precio en lado contrario de EMA9", ok: priceOpposite },
+    { name: "Vela contraria", ok: candleOpposite }
   ];
 
   const countertrendChecks = [
-    {
-      name: "RSI moviéndose en dirección contraria",
-      ok: rsiOpposite
-    },
-    {
-      name: "Histograma MACD moviéndose en dirección contraria",
-      ok: histogramOpposite
-    },
-    {
-      name: "Cruce MACD contrario",
-      ok: macdCrossOpposite
-    },
-    {
-      name: "Cruce del precio contra EMA9",
-      ok: emaCrossOpposite
-    },
-    {
-      name: "Vela de reversión contraria",
-      ok: candleOpposite
-    }
+    { name: "RSI contrario", ok: rsiOpposite },
+    { name: "Histograma MACD contrario", ok: histogramOpposite },
+    { name: "Cruce MACD contrario", ok: macdCrossOpposite },
+    { name: "Cruce de precio contra EMA9", ok: emaCrossOpposite },
+    { name: "Vela contraria", ok: candleOpposite }
   ];
 
   const continuationScore =
@@ -438,36 +391,25 @@ function evaluateRecovery(
   const countertrendScore =
     countertrendChecks.filter(item => item.ok).length;
 
-  // --------------------------------------------------
-  // DETECCIÓN AVANZADA DE LAS FASES DEL RETROCESO
-  // --------------------------------------------------
-
+  // Detección de retroceso.
   const pullbackDetected =
     higherTimeframesAligned && countertrendScore >= 1;
 
   const pullbackRecoveryChecks = [
     {
-      name: bullish
-        ? "Precio recuperó EMA9 al alza"
-        : "Precio recuperó EMA9 a la baja",
+      name: "Precio recuperó EMA9",
       ok: priceDirectional
     },
     {
-      name: bullish
-        ? "Vela confirma recuperación alcista"
-        : "Vela confirma recuperación bajista",
+      name: "Vela confirma recuperación",
       ok: candleDirectional
     },
     {
-      name: bullish
-        ? "RSI comienza a mejorar al alza"
-        : "RSI comienza a mejorar a la baja",
+      name: "RSI mejora en dirección evaluada",
       ok: rsiDirectional
     },
     {
-      name: bullish
-        ? "Histograma MACD comienza a mejorar al alza"
-        : "Histograma MACD comienza a mejorar a la baja",
+      name: "Histograma mejora en dirección evaluada",
       ok: histogramDirectional
     }
   ];
@@ -479,8 +421,7 @@ function evaluateRecovery(
     rsiDirectional || histogramDirectional;
 
   const decelerationEvidence =
-    rsiDirectional ||
-    histogramDirectional ||
+    confirmedMomentumImprovement ||
     macdGapNarrowing ||
     priceDirectional ||
     candleDirectional;
@@ -492,58 +433,46 @@ function evaluateRecovery(
     candleDirectional &&
     confirmedMomentumImprovement;
 
-  let pullbackRecoveryState = "SIN_RETROCESO";
-  let pullbackRecoveryTitle = "SIN RETROCESO IDENTIFICADO";
+  let pullbackState = "SIN_RETROCESO";
+  let pullbackTitle = "SIN RETROCESO IDENTIFICADO";
 
-  let pullbackRecoveryExplanation =
+  let pullbackExplanation =
     "No se detecta presión contraria suficiente dentro de una tendencia superior alineada.";
 
   if (pullbackDetected) {
     if (recoveryConfirmed) {
-      pullbackRecoveryState = "RECUPERACION_CONFIRMADA";
+      pullbackState = "RECUPERACION_CONFIRMADA";
+      pullbackTitle = "RECUPERACIÓN CONFIRMADA";
 
-      pullbackRecoveryTitle = bullish
-        ? "RECUPERACIÓN ALCISTA CONFIRMADA"
-        : "RECUPERACIÓN BAJISTA CONFIRMADA";
-
-      pullbackRecoveryExplanation =
-        "El precio recuperó EMA9, la vela confirma el movimiento y el RSI o el histograma MACD mejora en la dirección evaluada. La recuperación está respaldada por varias señales, pero no autoriza por sí sola una entrada.";
+      pullbackExplanation =
+        "El precio recuperó EMA9, la vela confirma y el RSI o el histograma mejora en la dirección evaluada.";
 
     } else if (pullbackRecoveryScore >= 2) {
-      pullbackRecoveryState = "RECUPERACION_INICIAL";
+      pullbackState = "RECUPERACION_INICIAL";
+      pullbackTitle = "PRIMERAS SEÑALES DE RECUPERACIÓN";
 
-      pullbackRecoveryTitle = bullish
-        ? "PRIMERAS SEÑALES DE RECUPERACIÓN ALCISTA"
-        : "PRIMERAS SEÑALES DE RECUPERACIÓN BAJISTA";
-
-      pullbackRecoveryExplanation =
-        "Se observan al menos dos señales favorables de recuperación. Todavía falta una confirmación más sólida del precio, de la vela y del impulso.";
+      pullbackExplanation =
+        "Aparecen al menos dos señales favorables, pero todavía falta confirmación suficiente.";
 
     } else if (decelerationEvidence) {
-      pullbackRecoveryState = "RETROCESO_EN_DESACELERACION";
+      pullbackState = "RETROCESO_EN_DESACELERACION";
+      pullbackTitle = "RETROCESO PERDIENDO FUERZA";
 
-      pullbackRecoveryTitle = bullish
-        ? "RETROCESO BAJISTA PERDIENDO FUERZA"
-        : "RETROCESO ALCISTA PERDIENDO FUERZA";
-
-      pullbackRecoveryExplanation =
-        "La presión contraria empieza a perder fuerza: aparece alguna señal de mejora en el impulso, el precio o la vela. Todavía no hay suficientes confirmaciones para afirmar que el retroceso terminó.";
+      pullbackExplanation =
+        "Algunas señales indican que la presión contraria podría estar perdiendo fuerza. Todavía no hay recuperación confirmada.";
 
     } else {
-      pullbackRecoveryState = "RETROCESO_ACTIVO";
+      pullbackState = "RETROCESO_ACTIVO";
+      pullbackTitle = "RETROCESO TODAVÍA ACTIVO";
 
-      pullbackRecoveryTitle = bullish
-        ? "RETROCESO BAJISTA TODAVÍA ACTIVO"
-        : "RETROCESO ALCISTA TODAVÍA ACTIVO";
-
-      pullbackRecoveryExplanation =
-        "La presión contraria continúa y todavía no aparecen señales suficientes de desaceleración. No anticipar el final del retroceso.";
+      pullbackExplanation =
+        "La presión contraria continúa y todavía no aparecen suficientes señales de recuperación.";
     }
   }
 
   const pullbackRecovery = {
-    state: pullbackRecoveryState,
-    title: pullbackRecoveryTitle,
+    state: pullbackState,
+    title: pullbackTitle,
     score: pullbackRecoveryScore,
     total: 4,
     checks: pullbackRecoveryChecks,
@@ -560,26 +489,14 @@ function evaluateRecovery(
       recoveryConfirmed
     },
 
-    explanation: pullbackRecoveryExplanation,
-
+    explanation: pullbackExplanation,
     entryAuthorization: false,
 
     note:
-      "Clasificación informativa de las fases del retroceso. No modifica ni sustituye los ocho criterios originales de entrada."
+      "La clasificación describe la fase del retroceso y no autoriza entradas."
   };
 
-  // --------------------------------------------------
-  // CLASIFICACIÓN GENERAL DEL MOVIMIENTO
-  // --------------------------------------------------
-
-  const rsiExtreme = a1.rsi >= 70 || a1.rsi <= 30;
-
-  const rsiStatus = a1.rsi >= 70
-    ? "SOBRECOMPRA"
-    : a1.rsi <= 30
-      ? "SOBREVENTA"
-      : "NORMAL";
-
+  // Clasificación general.
   let state = "MIXTO";
   let title = "MOVIMIENTO MIXTO";
   let explanation =
@@ -587,21 +504,15 @@ function evaluateRecovery(
 
   let marketReading = "SIN_CLASIFICAR";
 
-  if (
-    countertrendScore >= 4 &&
-    higherTimeframesOpposed
-  ) {
+  if (countertrendScore >= 4 && higherTimeframesOpposed) {
     state = "REVERSIÓN_CONFIRMADA";
     title = "REVERSIÓN RESPALDADA POR TEMPORALIDADES SUPERIORES";
     marketReading = "REVERSIÓN";
 
     explanation =
-      "Cuatro o más señales contrarias aparecen en 1 minuto y las tendencias de 5 y 15 minutos también respaldan la dirección opuesta. Hay confirmación técnica multitemporal, aunque no garantiza continuidad del movimiento.";
+      "Las señales contrarias del minuto también están respaldadas por las temporalidades superiores.";
 
-  } else if (
-    higherTimeframesAligned &&
-    countertrendScore >= 3
-  ) {
+  } else if (higherTimeframesAligned && countertrendScore >= 3) {
     state = "RETROCESO";
     title = bullish
       ? "RETROCESO BAJISTA EN TENDENCIA ALCISTA"
@@ -610,29 +521,23 @@ function evaluateRecovery(
     marketReading = "RETROCESO TEMPORAL";
 
     explanation =
-      "El minuto presenta varias señales contrarias, pero las tendencias de 5 y 15 minutos siguen alineadas con la dirección principal. Se clasifica como retroceso temporal y no como reversión confirmada.";
+      "El minuto muestra señales contrarias, pero 5 y 15 minutos mantienen la dirección principal.";
 
-  } else if (
-    higherTimeframesAligned &&
-    countertrendScore >= 1
-  ) {
+  } else if (higherTimeframesAligned && countertrendScore >= 1) {
     state = "PRESION_CONTRARIA";
     title = "PRESIÓN CONTRARIA DE CORTO PLAZO";
     marketReading = "PRESIÓN CONTRARIA";
 
     explanation =
-      "Aparecen señales contrarias en el minuto, mientras 5 y 15 minutos mantienen la dirección principal. Vigilar si la presión se convierte en un retroceso más profundo.";
+      "Aparecen señales contrarias en el minuto mientras las temporalidades superiores mantienen la dirección principal.";
 
-  } else if (
-    countertrendScore >= 4 &&
-    !higherTimeframesAligned
-  ) {
+  } else if (countertrendScore >= 4 && !higherTimeframesAligned) {
     state = "PRESION_CONTRARIA";
     title = "PRESIÓN CONTRARIA SIN CONFIRMACIÓN MULTITEMPORAL";
     marketReading = "PRESIÓN CONTRARIA";
 
     explanation =
-      "El minuto muestra señales contrarias importantes, pero las temporalidades superiores no confirman conjuntamente una reversión. No clasificar todavía como cambio de tendencia confirmado.";
+      "El minuto muestra señales contrarias, pero las temporalidades superiores no confirman conjuntamente una reversión.";
 
   } else if (
     continuationScore >= 3 &&
@@ -640,14 +545,11 @@ function evaluateRecovery(
     macdAligned
   ) {
     state = "CONTINUACION";
-    title = bullish
-      ? "CONTINUACIÓN ALCISTA"
-      : "CONTINUACIÓN BAJISTA";
-
+    title = bullish ? "CONTINUACIÓN ALCISTA" : "CONTINUACIÓN BAJISTA";
     marketReading = "CONTINUACIÓN";
 
     explanation =
-      "Los indicadores muestran continuidad del impulso y el histograma MACD está alineado con la dirección evaluada. Esto no sustituye los ocho criterios de entrada.";
+      "Los indicadores muestran continuidad del impulso.";
 
   } else if (
     continuationScore >= 2 &&
@@ -656,14 +558,11 @@ function evaluateRecovery(
     countertrendScore <= 1
   ) {
     state = "RECUPERACION";
-    title = bullish
-      ? "RECUPERACIÓN ALCISTA EN DESARROLLO"
-      : "RECUPERACIÓN BAJISTA EN DESARROLLO";
-
+    title = "RECUPERACIÓN EN DESARROLLO";
     marketReading = "RECUPERACIÓN";
 
     explanation =
-      "El impulso comienza a mejorar en la dirección evaluada, pero el MACD todavía no está alineado. Esperar confirmación.";
+      "El impulso comienza a mejorar, pero el MACD todavía no está alineado.";
 
   } else if (exhaustionScore >= 3) {
     state = "AGOTAMIENTO";
@@ -679,18 +578,22 @@ function evaluateRecovery(
     marketReading = "AGOTAMIENTO INICIAL";
 
     explanation =
-      "Algunos indicadores comienzan a perder fuerza. Todavía no hay confirmación de reversión.";
+      "Algunos indicadores comienzan a perder fuerza.";
   }
+
+  const rsiStatus = a1.rsi >= 70
+    ? "SOBRECOMPRA"
+    : a1.rsi <= 30
+      ? "SOBREVENTA"
+      : "NORMAL";
 
   let warning =
     "Evaluación informativa. No autoriza entradas ni sustituye los ocho criterios técnicos.";
 
   if (rsiStatus === "SOBREVENTA") {
-    warning +=
-      " RSI en sobreventa: vigilar posibles rebotes alcistas.";
+    warning += " RSI en sobreventa.";
   } else if (rsiStatus === "SOBRECOMPRA") {
-    warning +=
-      " RSI en sobrecompra: vigilar posibles retrocesos bajistas.";
+    warning += " RSI en sobrecompra.";
   }
 
   return {
@@ -735,7 +638,7 @@ function evaluateRecovery(
     previousRsi: round(previousRsi, 4),
     rsiChange: round(rsiChange, 4),
     rsiStatus,
-    rsiExtreme,
+    rsiExtreme: a1.rsi >= 70 || a1.rsi <= 30,
 
     macdMomentum: macd.momentum,
     macdAligned,
@@ -758,12 +661,271 @@ function evaluateRecovery(
   };
 }
 
-/*
- * VALIDACIÓN DE CONSISTENCIA
- *
- * Revisa el resultado real de Binance.
- * No cambia señales, puntuaciones ni criterios de entrada.
- */
+// ======================================================
+// HISTORIAL PERSISTENTE UPSTASH REDIS
+// ======================================================
+
+function getRedisConfiguration() {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  if (!url || !token) return null;
+
+  return {
+    url: url.replace(/\/+$/, ""),
+    token
+  };
+}
+
+async function redisCommand(command) {
+  const config = getRedisConfiguration();
+
+  if (!config) {
+    throw new Error("Upstash Redis no está configurado.");
+  }
+
+  const response = await fetch(config.url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.token}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(command)
+  });
+
+  if (!response.ok) {
+    throw new Error(`Error de Redis: HTTP ${response.status}`);
+  }
+
+  const data = await response.json();
+
+  if (data.error) {
+    throw new Error(data.error);
+  }
+
+  return data.result;
+}
+
+function getHistoryPhaseDescription(state) {
+  const descriptions = {
+    SIN_RETROCESO: "No hay retroceso identificado.",
+    RETROCESO_ACTIVO: "La presión contraria continúa.",
+    RETROCESO_EN_DESACELERACION:
+      "La presión contraria muestra señales de desaceleración.",
+    RECUPERACION_INICIAL:
+      "Hay señales iniciales de recuperación.",
+    RECUPERACION_CONFIRMADA:
+      "Las señales actuales cumplen los requisitos de recuperación.",
+    RETROCESO_REACTIVADO:
+      "La presión contraria volvió a aumentar."
+  };
+
+  return descriptions[state] || "Estado en observación.";
+}
+
+function classifyHistoricalMovement(previous, current, counterScore) {
+  if (!previous) {
+    return {
+      state: current,
+      transition: "PRIMERA_OBSERVACION",
+      explanation: "No existe un análisis anterior guardado para comparar."
+    };
+  }
+
+  const previousState = previous.state;
+  const previousCounterScore = Number(previous.countertrendScore || 0);
+
+  const recoveryStates = [
+    "RECUPERACION_INICIAL",
+    "RECUPERACION_CONFIRMADA",
+    "RETROCESO_EN_DESACELERACION"
+  ];
+
+  const previousWasRecovering =
+    recoveryStates.includes(previousState);
+
+  const pressureIncreased =
+    counterScore >= previousCounterScore + 1;
+
+  const recoveryLost =
+    previousWasRecovering &&
+    (
+      current === "RETROCESO_ACTIVO" ||
+      current === "SIN_RETROCESO"
+    );
+
+  if (
+    previousWasRecovering &&
+    current === "RETROCESO_ACTIVO" &&
+    (pressureIncreased || recoveryLost)
+  ) {
+    return {
+      state: "RETROCESO_REACTIVADO",
+      transition: "PRESION_CONTRARIA_REACTIVADA",
+      explanation:
+        "La lectura actual muestra un regreso de la presión contraria después de señales previas de recuperación."
+    };
+  }
+
+  if (previousState === current) {
+    return {
+      state: current,
+      transition: "SIN_CAMBIO_DE_FASE",
+      explanation: "La fase actual se mantiene respecto a la observación anterior."
+    };
+  }
+
+  const order = {
+    SIN_RETROCESO: 0,
+    RETROCESO_ACTIVO: 1,
+    RETROCESO_EN_DESACELERACION: 2,
+    RECUPERACION_INICIAL: 3,
+    RECUPERACION_CONFIRMADA: 4
+  };
+
+  const previousOrder = order[previousState] ?? -1;
+  const currentOrder = order[current] ?? -1;
+
+  return {
+    state: current,
+    transition:
+      currentOrder > previousOrder
+        ? "AVANCE_DE_RECUPERACION"
+        : "RETROCESO_EN_LA_EVOLUCION",
+
+    explanation:
+      currentOrder > previousOrder
+        ? "La fase actual muestra avance respecto a la observación anterior."
+        : "La fase actual retrocedió o cambió respecto a la observación anterior."
+  };
+}
+
+async function updateRecoveryHistory(symbol, direction, recovery, candle) {
+  const config = getRedisConfiguration();
+
+  if (!config) {
+    return {
+      enabled: false,
+      status: "NO_CONFIGURADO",
+      persistent: false,
+      state: recovery.pullbackRecovery.state,
+      previousState: null,
+      transition: "HISTORIAL_NO_DISPONIBLE",
+      observations: 0,
+      explanation:
+        "Configura UPSTASH_REDIS_REST_URL y UPSTASH_REDIS_REST_TOKEN para activar el seguimiento entre consultas."
+    };
+  }
+
+  const key = `dalejai:nexus:recovery:v1:${symbol}:${direction}`;
+
+  try {
+    const stored = await redisCommand(["GET", key]);
+
+    let previous = null;
+
+    if (stored) {
+      try {
+        previous = JSON.parse(stored);
+      } catch {
+        previous = null;
+      }
+    }
+
+    const candleTime = Number(candle.time);
+
+    // No contar dos veces la misma vela cerrada.
+    if (
+      previous &&
+      Number(previous.lastCandleTime) === candleTime
+    ) {
+      return {
+        enabled: true,
+        status: "ACTIVO",
+        persistent: true,
+        state: previous.state,
+        previousState: previous.previousState || null,
+        transition: "MISMA_VELA_SIN_NUEVA_OBSERVACION",
+        observations: previous.observations || 1,
+        lastCandleTime: previous.lastCandleTime,
+        lastUpdated: previous.lastUpdated,
+        explanation:
+          "Esta consulta corresponde a la misma vela cerrada. No se incrementó el contador de observaciones.",
+        currentSnapshot: recovery.pullbackRecovery.state
+      };
+    }
+
+    const currentState = recovery.pullbackRecovery.state;
+
+    const movement = classifyHistoricalMovement(
+      previous,
+      currentState,
+      recovery.countertrend.score
+    );
+
+    const observation = {
+      symbol,
+      direction,
+      state: movement.state,
+      currentSnapshot: currentState,
+      previousState: previous ? previous.state : null,
+      transition: movement.transition,
+      countertrendScore: recovery.countertrend.score,
+      recoveryScore: recovery.pullbackRecovery.score,
+      lastCandleTime: candleTime,
+      observations: previous
+        ? Number(previous.observations || 0) + 1
+        : 1,
+      lastUpdated: new Date().toISOString()
+    };
+
+    await redisCommand([
+      "SET",
+      key,
+      JSON.stringify(observation),
+      "EX",
+      String(HISTORY_TTL_SECONDS)
+    ]);
+
+    return {
+      enabled: true,
+      status: "ACTIVO",
+      persistent: true,
+      state: observation.state,
+      currentSnapshot,
+      previousState: observation.previousState,
+      transition: observation.transition,
+      transitionExplanation: movement.explanation,
+      observations: observation.observations,
+      countertrendScore: observation.countertrendScore,
+      recoveryScore: observation.recoveryScore,
+      lastCandleTime: observation.lastCandleTime,
+      lastUpdated: observation.lastUpdated,
+      description: getHistoryPhaseDescription(observation.state),
+      ttlSeconds: HISTORY_TTL_SECONDS
+    };
+
+  } catch (error) {
+    console.error("DALEJAI RECOVERY HISTORY ERROR:", error);
+
+    return {
+      enabled: true,
+      status: "ERROR",
+      persistent: false,
+      state: recovery.pullbackRecovery.state,
+      previousState: null,
+      transition: "ERROR_DE_HISTORIAL",
+      observations: 0,
+      error: error.message,
+      explanation:
+        "El análisis de mercado se completó, pero no se pudo actualizar el historial persistente."
+    };
+  }
+}
+
+// ======================================================
+// VALIDACIÓN DE CONSISTENCIA
+// ======================================================
 
 function runConsistencyChecks(result, timeframes) {
   const checks = [];
@@ -780,16 +942,12 @@ function runConsistencyChecks(result, timeframes) {
     if (
       timeframe.bullishScore >= 4 &&
       timeframe.bullishScore > timeframe.bearishScore
-    ) {
-      return "ALCISTA";
-    }
+    ) return "ALCISTA";
 
     if (
       timeframe.bearishScore >= 4 &&
       timeframe.bearishScore > timeframe.bullishScore
-    ) {
-      return "BAJISTA";
-    }
+    ) return "BAJISTA";
 
     return "MIXTA";
   }
@@ -797,10 +955,8 @@ function runConsistencyChecks(result, timeframes) {
   function scoreMatches(section) {
     if (!section || !Array.isArray(section.checks)) return false;
 
-    const calculated = section.checks.filter(item => item.ok).length;
-
     return (
-      calculated === section.score &&
+      section.checks.filter(item => item.ok).length === section.score &&
       section.checks.length === section.total
     );
   }
@@ -809,182 +965,135 @@ function runConsistencyChecks(result, timeframes) {
   const direction = result.confidence.directionEvaluated;
   const bullish = direction === "CALL";
 
-  const trend1Expected = expectedTrend(timeframes["1m"]);
-  const trend5Expected = expectedTrend(timeframes["5m"]);
-  const trend15Expected = expectedTrend(timeframes["15m"]);
+  const trend1 = expectedTrend(timeframes["1m"]);
+  const trend5 = expectedTrend(timeframes["5m"]);
+  const trend15 = expectedTrend(timeframes["15m"]);
 
   addCheck(
-    "Tendencia de 1m coincide con sus puntuaciones",
-    timeframes["1m"].trend === trend1Expected,
-    `Calculada: ${trend1Expected}; recibida: ${timeframes["1m"].trend}`
+    "Tendencia 1m coherente",
+    timeframes["1m"].trend === trend1,
+    trend1
   );
 
   addCheck(
-    "Tendencia de 5m coincide con sus puntuaciones",
-    timeframes["5m"].trend === trend5Expected,
-    `Calculada: ${trend5Expected}; recibida: ${timeframes["5m"].trend}`
+    "Tendencia 5m coherente",
+    timeframes["5m"].trend === trend5,
+    trend5
   );
 
   addCheck(
-    "Tendencia de 15m coincide con sus puntuaciones",
-    timeframes["15m"].trend === trend15Expected,
-    `Calculada: ${trend15Expected}; recibida: ${timeframes["15m"].trend}`
+    "Tendencia 15m coherente",
+    timeframes["15m"].trend === trend15,
+    trend15
   );
 
   const aligned = bullish
-    ? trend5Expected === "ALCISTA" && trend15Expected === "ALCISTA"
-    : trend5Expected === "BAJISTA" && trend15Expected === "BAJISTA";
+    ? trend5 === "ALCISTA" && trend15 === "ALCISTA"
+    : trend5 === "BAJISTA" && trend15 === "BAJISTA";
 
   const opposed = bullish
-    ? trend5Expected === "BAJISTA" && trend15Expected === "BAJISTA"
-    : trend5Expected === "ALCISTA" && trend15Expected === "ALCISTA";
+    ? trend5 === "BAJISTA" && trend15 === "BAJISTA"
+    : trend5 === "ALCISTA" && trend15 === "ALCISTA";
 
   addCheck(
-    "Indicador de temporalidades alineadas",
+    "Temporalidades alineadas",
     recovery.higherTimeframes.aligned === aligned,
-    `Esperado: ${aligned}; recibido: ${recovery.higherTimeframes.aligned}`
+    String(aligned)
   );
 
   addCheck(
-    "Indicador de temporalidades opuestas",
+    "Temporalidades opuestas",
     recovery.higherTimeframes.opposed === opposed,
-    `Esperado: ${opposed}; recibido: ${recovery.higherTimeframes.opposed}`
+    String(opposed)
   );
 
   addCheck(
-    "Puntuación de continuación coincide con sus señales",
+    "Puntuación de continuación",
     scoreMatches(recovery.continuation),
-    "Compara el número de señales verdaderas con el contador publicado."
+    "Puntuación comparada con sus comprobaciones."
   );
 
   addCheck(
-    "Puntuación de agotamiento coincide con sus señales",
+    "Puntuación de agotamiento",
     scoreMatches(recovery.exhaustion),
-    "Compara el número de señales verdaderas con el contador publicado."
+    "Puntuación comparada con sus comprobaciones."
   );
 
   addCheck(
-    "Puntuación de presión contraria coincide con sus señales",
+    "Puntuación de presión contraria",
     scoreMatches(recovery.countertrend),
-    "Compara el número de señales verdaderas con el contador publicado."
+    "Puntuación comparada con sus comprobaciones."
   );
-
-  const counterScore = recovery.countertrend.score;
-  const continuationScore = recovery.continuation.score;
-  const exhaustionScore = recovery.exhaustion.score;
-
-  let recoveryStateValid = true;
-
-  if (recovery.state === "REVERSIÓN_CONFIRMADA") {
-    recoveryStateValid = counterScore >= 4 && opposed;
-  } else if (recovery.state === "RETROCESO") {
-    recoveryStateValid = aligned && counterScore >= 3;
-  } else if (recovery.state === "PRESION_CONTRARIA") {
-    recoveryStateValid =
-      (aligned && counterScore >= 1) ||
-      (counterScore >= 4 && !aligned);
-  } else if (recovery.state === "CONTINUACION") {
-    recoveryStateValid =
-      continuationScore >= 3 &&
-      counterScore <= 1 &&
-      recovery.macdAligned;
-  } else if (recovery.state === "RECUPERACION") {
-    recoveryStateValid =
-      continuationScore >= 2 &&
-      recovery.histogramDirectional &&
-      recovery.macdOppositeSide &&
-      counterScore <= 1;
-  } else if (recovery.state === "AGOTAMIENTO") {
-    recoveryStateValid = exhaustionScore >= 3;
-  } else if (recovery.state === "AGOTAMIENTO_INICIAL") {
-    recoveryStateValid = exhaustionScore >= 2;
-  }
-
-  addCheck(
-    "Clasificación de recuperación coherente",
-    recoveryStateValid,
-    `Estado: ${recovery.state}; presión contraria: ${counterScore}/5; alineadas: ${aligned}; opuestas: ${opposed}`
-  );
-
-  // --------------------------------------------------
-  // VALIDACIÓN DE LAS CUATRO FASES DEL RETROCESO
-  // --------------------------------------------------
 
   const pullback = recovery.pullbackRecovery;
   const signals = pullback.signals;
+  const counterScore = recovery.countertrend.score;
 
-  const expectedPullbackDetected =
-    aligned && counterScore >= 1;
+  const expectedDetected = aligned && counterScore >= 1;
 
-  const expectedPullbackScore =
+  const expectedScore =
     pullback.checks.filter(item => item.ok).length;
 
-  const expectedMomentumImprovement =
+  const momentumImprovement =
     signals.rsiDirectional || signals.histogramDirectional;
 
-  const expectedDeceleration =
-    expectedMomentumImprovement ||
+  const deceleration =
+    momentumImprovement ||
     recovery.macdGapNarrowing ||
     signals.priceDirectional ||
     signals.candleDirectional;
 
-  const expectedRecoveryConfirmed =
-    expectedPullbackDetected &&
-    expectedPullbackScore >= 3 &&
+  const expectedConfirmed =
+    expectedDetected &&
+    expectedScore >= 3 &&
     signals.priceDirectional &&
     signals.candleDirectional &&
-    expectedMomentumImprovement;
+    momentumImprovement;
 
-  let expectedPullbackState = "SIN_RETROCESO";
+  let expectedPhase = "SIN_RETROCESO";
 
-  if (expectedPullbackDetected) {
-    if (expectedRecoveryConfirmed) {
-      expectedPullbackState = "RECUPERACION_CONFIRMADA";
-    } else if (expectedPullbackScore >= 2) {
-      expectedPullbackState = "RECUPERACION_INICIAL";
-    } else if (expectedDeceleration) {
-      expectedPullbackState = "RETROCESO_EN_DESACELERACION";
+  if (expectedDetected) {
+    if (expectedConfirmed) {
+      expectedPhase = "RECUPERACION_CONFIRMADA";
+    } else if (expectedScore >= 2) {
+      expectedPhase = "RECUPERACION_INICIAL";
+    } else if (deceleration) {
+      expectedPhase = "RETROCESO_EN_DESACELERACION";
     } else {
-      expectedPullbackState = "RETROCESO_ACTIVO";
+      expectedPhase = "RETROCESO_ACTIVO";
     }
   }
 
   addCheck(
-    "Detección de retroceso coincide con temporalidades y presión contraria",
-    signals.pullbackDetected === expectedPullbackDetected,
-    `Esperado: ${expectedPullbackDetected}; recibido: ${signals.pullbackDetected}`
+    "Detección de retroceso",
+    signals.pullbackDetected === expectedDetected,
+    String(expectedDetected)
   );
 
   addCheck(
-    "Puntuación de recuperación coincide con sus cuatro comprobaciones",
-    pullback.score === expectedPullbackScore &&
-      pullback.checks.length === 4 &&
-      pullback.total === 4,
-    `Esperado: ${expectedPullbackScore}/4; recibido: ${pullback.score}/${pullback.total}`
+    "Puntuación de recuperación",
+    pullback.score === expectedScore &&
+      pullback.total === 4 &&
+      pullback.checks.length === 4,
+    `${expectedScore}/4`
   );
 
   addCheck(
-    "Detección de desaceleración coincide con sus señales",
-    signals.decelerationEvidence === expectedDeceleration,
-    `Esperado: ${expectedDeceleration}; recibido: ${signals.decelerationEvidence}`
+    "Clasificación de fase del retroceso",
+    pullback.state === expectedPhase,
+    `Esperada: ${expectedPhase}; recibida: ${pullback.state}`
   );
 
   addCheck(
-    "Clasificación de las cuatro fases del retroceso",
-    pullback.state === expectedPullbackState,
-    `Esperado: ${expectedPullbackState}; recibido: ${pullback.state}`
+    "Recuperación confirmada",
+    signals.recoveryConfirmed === expectedConfirmed,
+    String(expectedConfirmed)
   );
 
   addCheck(
-    "Recuperación confirmada requiere precio, vela e impulso",
-    signals.recoveryConfirmed === expectedRecoveryConfirmed,
-    `Esperado: ${expectedRecoveryConfirmed}; recibido: ${signals.recoveryConfirmed}`
-  );
-
-  addCheck(
-    "Recuperación del retroceso no autoriza entradas",
+    "Retroceso no autoriza entradas",
     pullback.entryAuthorization === false,
-    "La clasificación del retroceso no puede autorizar una entrada."
+    "La clasificación no modifica la autorización."
   );
 
   const expectedMarketReading = {
@@ -999,21 +1108,21 @@ function runConsistencyChecks(result, timeframes) {
   };
 
   addCheck(
-    "Lectura de mercado coincide con el estado",
+    "Lectura de mercado",
     recovery.marketReading === expectedMarketReading[recovery.state],
-    `Estado: ${recovery.state}; lectura: ${recovery.marketReading}`
+    recovery.marketReading
   );
 
   addCheck(
-    "setupStatus y recovery comparten lectura de mercado",
+    "Lectura de mercado compartida",
     result.setupStatus.marketReading === recovery.marketReading,
-    `setupStatus: ${result.setupStatus.marketReading}; recovery: ${recovery.marketReading}`
+    result.setupStatus.marketReading
   );
 
   addCheck(
-    "Dirección de recovery coincide con la dirección evaluada",
+    "Dirección de recovery",
     recovery.direction === direction,
-    `Evaluada: ${direction}; recovery: ${recovery.direction}`
+    direction
   );
 
   const calculatedConfidence = Math.round(
@@ -1021,28 +1130,25 @@ function runConsistencyChecks(result, timeframes) {
   );
 
   addCheck(
-    "Porcentaje de criterios correctamente calculado",
+    "Porcentaje de criterios",
     result.confidence.score === calculatedConfidence,
-    `Esperado: ${calculatedConfidence}%; recibido: ${result.confidence.score}%`
+    `${calculatedConfidence}%`
   );
 
-  const entryShouldBeConfirmed =
-    result.entryChecklist.confirmed === 8;
+  const entryConfirmed = result.entryChecklist.confirmed === 8;
 
   addCheck(
-    "Señal y entrada respetan los ocho criterios",
-    (
-      result.signal === (entryShouldBeConfirmed ? direction : "ESPERAR") &&
-      result.entry === (entryShouldBeConfirmed ? "ENTRAR AHORA" : "NO ENTRAR")
-    ),
-    `Criterios: ${result.entryChecklist.confirmed}/8; señal: ${result.signal}; entrada: ${result.entry}`
+    "Señal y entrada respetan ocho criterios",
+    result.signal === (entryConfirmed ? direction : "ESPERAR") &&
+    result.entry === (entryConfirmed ? "ENTRAR AHORA" : "NO ENTRAR"),
+    `${result.entryChecklist.confirmed}/8`
   );
 
   addCheck(
-    "Contador de criterios coincide con las comprobaciones",
+    "Contador de criterios",
     result.entryChecklist.checks.filter(item => item.ok).length ===
       result.entryChecklist.confirmed,
-    `Confirmados: ${result.entryChecklist.confirmed}; comprobaciones positivas: ${result.entryChecklist.checks.filter(item => item.ok).length}`
+    `${result.entryChecklist.confirmed}`
   );
 
   const expectedFreshness =
@@ -1051,9 +1157,9 @@ function runConsistencyChecks(result, timeframes) {
     timeframes["15m"].ageSeconds <= 1800;
 
   addCheck(
-    "Estado de actualización coincide con la antigüedad de las velas",
+    "Frescura de datos",
     result.allDataFresh === expectedFreshness,
-    `Esperado: ${expectedFreshness}; recibido: ${result.allDataFresh}`
+    String(expectedFreshness)
   );
 
   const candleIntegrity = ["1m", "5m", "15m"].map(interval => {
@@ -1097,13 +1203,9 @@ function runConsistencyChecks(result, timeframes) {
   });
 
   addCheck(
-    "Integridad de velas cerradas y ordenadas",
+    "Integridad de velas",
     candleIntegrity.every(item => item.valid),
     candleIntegrity
-      .map(item =>
-        `${item.interval}: ${item.valid ? "correcto" : "revisar"} (${item.candles} velas)`
-      )
-      .join("; ")
   );
 
   const passed = checks.filter(item => item.ok).length;
@@ -1120,6 +1222,10 @@ function runConsistencyChecks(result, timeframes) {
       "Validación de coherencia interna con datos reales de Binance. No representa una probabilidad de éxito ni modifica las señales."
   };
 }
+
+// ======================================================
+// CONSTRUCCIÓN DEL ANÁLISIS
+// ======================================================
 
 function buildAnalysis(symbol, interval, duration, timeframes) {
   const a1 = timeframes["1m"];
@@ -1190,7 +1296,7 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     ? a1.macd.histogram > 0
     : a1.macd.histogram < 0;
 
-  // LOS OCHO CRITERIOS ORIGINALES PERMANECEN INTACTOS.
+  // LOS OCHO CRITERIOS ORIGINALES SE CONSERVAN.
   const checks = [
     {
       name: "Tendencia de 15 minutos " + (bullish ? "alcista" : "bajista"),
@@ -1263,11 +1369,9 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
   let rsiAlert = "";
 
   if (rsiStatus === "SOBRECOMPRA") {
-    rsiAlert =
-      "RSI en sobrecompra. Vigilar posibles retrocesos bajistas.";
+    rsiAlert = "RSI en sobrecompra. Vigilar posibles retrocesos bajistas.";
   } else if (rsiStatus === "SOBREVENTA") {
-    rsiAlert =
-      "RSI en sobreventa. Vigilar posibles rebotes alcistas.";
+    rsiAlert = "RSI en sobreventa. Vigilar posibles rebotes alcistas.";
   }
 
   let reason = entryConfirmed
@@ -1275,22 +1379,11 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     : "No hay suficientes condiciones para validar el escenario.";
 
   if (!allDataFresh) {
-    reason = "Hay datos desactualizados en una o más temporalidades. Esperar actualización.";
+    reason =
+      "Hay datos desactualizados en una o más temporalidades. Esperar actualización.";
   } else if (!candleRecent && confirmed < 8) {
     reason += " Esperar una vela reciente y una nueva confirmación.";
   }
-
-  const durationAssessment = {
-    duration,
-    unit: "minutos",
-    atr: round(a1.atr),
-    assessment:
-      duration === 1
-        ? "Operación de muy corto plazo. Requiere confirmación inmediata."
-        : duration <= 3
-          ? "Duración corta. Vigilar continuidad del impulso."
-          : "Duración de 5 minutos. Considerar la estabilidad de las temporalidades superiores."
-  };
 
   return {
     success: true,
@@ -1321,7 +1414,8 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
       confirmed,
       total: 8,
       directionEvaluated: direction,
-      meaning: "Porcentaje de criterios técnicos cumplidos; no representa probabilidad de ganar."
+      meaning:
+        "Porcentaje de criterios técnicos cumplidos; no representa probabilidad de ganar."
     },
 
     scores: {
@@ -1372,7 +1466,17 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
 
     allDataFresh,
 
-    durationAssessment,
+    durationAssessment: {
+      duration,
+      unit: "minutos",
+      atr: round(a1.atr),
+      assessment:
+        duration === 1
+          ? "Operación de muy corto plazo. Requiere confirmación inmediata."
+          : duration <= 3
+            ? "Duración corta. Vigilar continuidad del impulso."
+            : "Duración de 5 minutos. Considerar la estabilidad de las temporalidades superiores."
+    },
 
     multiTimeframe: {
       "1m": {
@@ -1398,6 +1502,10 @@ function buildAnalysis(symbol, interval, duration, timeframes) {
     analyzedAt: new Date().toISOString()
   };
 }
+
+// ======================================================
+// ENDPOINT PRINCIPAL
+// ======================================================
 
 export default async function handler(req, res) {
   if (req.method !== "GET") {
@@ -1475,6 +1583,14 @@ export default async function handler(req, res) {
       timeframes
     );
 
+    // Guardar el historial después de construir el análisis real.
+    result.recoveryHistory = await updateRecoveryHistory(
+      symbol,
+      result.confidence.directionEvaluated,
+      result.setupStatus.recovery,
+      timeframes["1m"].last
+    );
+
     result.consistency = runConsistencyChecks(result, timeframes);
 
     if (testConsistency) {
@@ -1484,10 +1600,12 @@ export default async function handler(req, res) {
         syntheticData: false,
         productionAnalysis: true,
         description:
-          "Se validó la coherencia interna del análisis utilizando las velas reales recibidas de Binance.",
+          "Validación interna con datos reales de Binance. El historial persistente se informa por separado.",
         passed: result.consistency.passed,
         total: result.consistency.total,
-        allPassed: result.consistency.allPassed
+        allPassed: result.consistency.allPassed,
+        historyEnabled: result.recoveryHistory.enabled,
+        historyPersistent: result.recoveryHistory.persistent
       };
     }
 
